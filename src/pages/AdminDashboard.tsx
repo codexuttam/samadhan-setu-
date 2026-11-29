@@ -37,6 +37,7 @@ import {
   Award,
   Download,
   ThumbsUp,
+  Search,
 } from 'lucide-react';
 
 interface AdminDashboardProps {
@@ -143,10 +144,12 @@ export default function AdminDashboard({
   ]);
 
   // Filters for complaints list
+  const [directorySearch, setDirectorySearch] = useState('');
   const [filterCategory, setFilterCategory] = useState('');
   const [filterWard, setFilterWard] = useState('');
   const [filterStatus, setFilterStatus] = useState('');
   const [filterPriority, setFilterPriority] = useState('');
+  const [filterSlaOverdueOnly, setFilterSlaOverdueOnly] = useState(false);
   const [filterEscalationReason, setFilterEscalationReason] = useState('');
 
   // Selected complaint for administrative action overlay
@@ -219,13 +222,69 @@ export default function AdminDashboard({
   })();
 
   // Filter logic
+  const hasDirectoryFilters = Boolean(
+    directorySearch.trim() || filterCategory || filterWard || filterStatus || filterPriority || filterSlaOverdueOnly,
+  );
+
   const filteredComplaints = complaints.filter((c) => {
+    const q = directorySearch.trim().toLowerCase();
+    const matchSearch =
+      !q ||
+      c.id.toLowerCase().includes(q) ||
+      c.title.toLowerCase().includes(q) ||
+      c.citizenName.toLowerCase().includes(q) ||
+      c.address.toLowerCase().includes(q);
     const matchCat = !filterCategory || c.categoryId === filterCategory;
     const matchWard = !filterWard || c.wardId === filterWard;
     const matchStatus = !filterStatus || c.status === filterStatus;
     const matchPriority = !filterPriority || c.priority === filterPriority;
-    return matchCat && matchWard && matchStatus && matchPriority;
+    const isOverdue =
+      c.slaBreached ||
+      (Date.now() > new Date(c.slaDeadline).getTime() && c.status !== 'Resolved' && c.status !== 'Closed');
+    const matchOverdue = !filterSlaOverdueOnly || isOverdue;
+    return matchSearch && matchCat && matchWard && matchStatus && matchPriority && matchOverdue;
   });
+
+  const handleExportFilteredComplaintsCsv = () => {
+    if (filteredComplaints.length === 0) {
+      toast(isHi ? 'निर्यात के लिए कोई शिकायत नहीं मिली।' : 'No matching complaints to export.');
+      return;
+    }
+    const escapeCell = (v: string | number) => {
+      const str = String(v ?? '');
+      const safe = /^[=+\-@]/.test(str) ? `'${str}` : str;
+      return `"${safe.replace(/"/g, '""')}"`;
+    };
+    const headers = isHi
+      ? ['टिकट आईडी', 'शीर्षक', 'नागरिक', 'वार्ड', 'विभाग', 'प्राथमिकता', 'स्थिति', 'दर्ज तिथि', 'SLA समय-सीमा']
+      : ['Ticket ID', 'Title', 'Citizen', 'Ward', 'Department', 'Priority', 'Status', 'Created At', 'SLA Deadline'];
+    const rows = filteredComplaints.map((c) => [
+      c.id,
+      c.title,
+      c.citizenName,
+      tWard(c.wardId, language, WARDS.find((w) => w.id === c.wardId)?.name || c.wardId),
+      tDepartment(c.departmentId, language, DEPARTMENTS.find((d) => d.id === c.departmentId)?.name || c.departmentId),
+      tPriority(c.priority, language),
+      tStatus(c.status, language),
+      new Date(c.createdAt).toLocaleString(isHi ? 'hi-IN' : 'en-IN'),
+      new Date(c.slaDeadline).toLocaleString(isHi ? 'hi-IN' : 'en-IN'),
+    ]);
+    const csv = '\uFEFF' + [headers, ...rows].map((r) => r.map(escapeCell).join(',')).join('\r\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `samadhan_setu_complaints_${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    toast.success(
+      isHi
+        ? `📊 ${filteredComplaints.length} शिकायतें CSV में निर्यात की गईं!`
+        : `📊 Exported ${filteredComplaints.length} filtered complaint(s) to CSV!`,
+    );
+  };
 
   const handleApplyAdminActions = (e: React.FormEvent, complaint: Complaint) => {
     e.preventDefault();
@@ -579,9 +638,42 @@ export default function AdminDashboard({
           
           {/* Filters Column (3 columns) */}
           <div className="lg:col-span-3 bg-white border border-[#E5E7EB] rounded-xl p-5 space-y-4 shadow-xs">
-            <h3 className="font-bold text-[#0F1B2D] uppercase tracking-wider text-xs border-b border-slate-100 pb-2 flex items-center gap-1.5">
-              <Filter className="w-4 h-4 text-[#F4511E]" /> {isHi ? 'निर्देशिका फ़िल्टर' : 'Filter Directory'}
-            </h3>
+            <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+              <h3 className="font-bold text-[#0F1B2D] uppercase tracking-wider text-xs flex items-center gap-1.5">
+                <Filter className="w-4 h-4 text-[#F4511E]" /> {isHi ? 'निर्देशिका फ़िल्टर' : 'Filter Directory'}
+              </h3>
+              {hasDirectoryFilters && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDirectorySearch('');
+                    setFilterCategory('');
+                    setFilterWard('');
+                    setFilterStatus('');
+                    setFilterPriority('');
+                    setFilterSlaOverdueOnly(false);
+                  }}
+                  className="text-[10px] font-bold text-[#F4511E] hover:underline"
+                >
+                  {isHi ? 'साफ़ करें' : 'Reset'}
+                </button>
+              )}
+            </div>
+
+            {/* Keyword Search */}
+            <div className="flex flex-col gap-1.5">
+              <label className="font-bold text-[#0F1B2D] uppercase tracking-wider">{isHi ? 'खोजें' : 'Search'}</label>
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={directorySearch}
+                  onChange={(e) => setDirectorySearch(e.target.value)}
+                  placeholder={isHi ? 'आईडी, शीर्षक या नागरिक...' : 'ID, title, or citizen...'}
+                  className="w-full pl-8 pr-3 py-2 bg-slate-50 border border-[#E5E7EB] rounded-lg text-xs focus:outline-none focus:border-[#F4511E]"
+                />
+              </div>
+            </div>
 
             {/* Category Filter */}
             <div className="flex flex-col gap-1.5">
@@ -625,6 +717,7 @@ export default function AdminDashboard({
                 <option value="Submitted">{isHi ? 'लंबित रूटिंग' : 'Pending Routing'}</option>
                 <option value="Assigned">{isHi ? 'अधिकारी को सौंपी गई' : 'Officer Assigned'}</option>
                 <option value="In Progress">{isHi ? 'कार्य प्रगति पर' : 'In Progress'}</option>
+                <option value="Escalated">{isHi ? 'एस्केलेटेड' : 'Escalated'}</option>
                 <option value="Resolved">{isHi ? 'समाधान पूर्ण' : 'Resolved'}</option>
                 <option value="Closed">{isHi ? 'बंद' : 'Closed'}</option>
               </select>
@@ -645,10 +738,38 @@ export default function AdminDashboard({
                 <option value="critical">{tPriority('critical', language)}</option>
               </select>
             </div>
+
+            {/* SLA Overdue Toggle */}
+            <label className="flex items-center gap-2 pt-2 border-t border-slate-100 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={filterSlaOverdueOnly}
+                onChange={(e) => setFilterSlaOverdueOnly(e.target.checked)}
+                className="rounded border-slate-300 text-red-600 focus:ring-red-500"
+              />
+              <span className="font-bold text-red-700 text-xs">
+                {isHi ? 'केवल SLA उल्लंघन मामले' : 'SLA Overdue Only'}
+              </span>
+            </label>
           </div>
 
           {/* Data Table Column (9 columns) */}
           <div className="lg:col-span-9 bg-white border border-[#E5E7EB] rounded-xl overflow-hidden shadow-xs">
+            <div className="px-4 py-3 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2 bg-slate-50/50">
+              <span className="text-[11px] font-bold text-slate-600">
+                {isHi
+                  ? `${complaints.length} में से ${filteredComplaints.length} शिकायतें दिखाई जा रही हैं`
+                  : `Showing ${filteredComplaints.length} of ${complaints.length} complaints`}
+              </span>
+              <button
+                type="button"
+                onClick={handleExportFilteredComplaintsCsv}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#0F1B2D] hover:bg-slate-800 text-white rounded-lg text-[10px] font-bold uppercase tracking-wider transition-colors"
+              >
+                <Download className="w-3.5 h-3.5 text-[#F4511E]" />
+                <span>{isHi ? 'फ़िल्टर CSV निर्यात करें' : 'Export Filtered CSV'}</span>
+              </button>
+            </div>
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse min-w-[800px]">
                 <thead>

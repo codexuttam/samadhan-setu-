@@ -6,6 +6,7 @@ import { findTransition, manualTransitions } from '../modules/tickets/stateMachi
 import { passwordPolicy } from '../modules/authority/auth.service';
 import { isDbConnectivityError, createDbWorkerGuard } from '../lib/dbGuard';
 import { haversineMeters, evaluateGeofence } from '../lib/geo';
+import { errorHandler } from '../lib/errors';
 
 function makeUser(overrides: Partial<AuthUser> = {}): AuthUser {
   return {
@@ -227,8 +228,39 @@ async function runTests() {
   if (prevConciergeKey) process.env.GEMINI_API_KEY = prevConciergeKey;
   console.log('✓ Test 9 Passed: Bilingual Concierge fallback produces localized Hindi & English guidance.\n');
 
+  // 10. HTTP errorHandler maps DB outages to 503 SERVICE_UNAVAILABLE without leaking internals
+  console.log('Test 10: HTTP errorHandler 503 DB outage mapping...');
+  let capturedStatus = 0;
+  let capturedBody: any = null;
+  const mockRes = {
+    status(code: number) {
+      capturedStatus = code;
+      return this;
+    },
+    json(payload: unknown) {
+      capturedBody = payload;
+      return this;
+    },
+  } as any;
+  const mockReq = { path: '/api/authority/dashboard' } as any;
+
+  errorHandler(
+    Object.assign(new Error("Can't reach database server at `host:6543`"), { name: 'PrismaClientInitializationError' }),
+    mockReq,
+    mockRes,
+    () => {},
+  );
+  assert.equal(capturedStatus, 503);
+  assert.equal(capturedBody?.error?.code, 'DATABASE_UNAVAILABLE');
+
+  errorHandler(new Error('sensitive internal stack detail'), mockReq, mockRes, () => {});
+  assert.equal(capturedStatus, 500);
+  assert.equal(capturedBody?.error?.code, 'INTERNAL');
+  assert.ok(!String(capturedBody?.error?.message).includes('sensitive'));
+  console.log('✓ Test 10 Passed: errorHandler maps DB outages to 503 and redacts internal 500 errors.\n');
+
   console.log('====================================================');
-  console.log('CORE HARDENING SUMMARY: 9/9 TESTS PASSED CLEANLY.');
+  console.log('CORE HARDENING SUMMARY: 10/10 TESTS PASSED CLEANLY.');
   console.log('====================================================');
 }
 

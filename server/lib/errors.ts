@@ -1,6 +1,7 @@
 import type { NextFunction, Request, Response, RequestHandler } from 'express';
 import { ZodError, ZodSchema } from 'zod';
 import { logger } from './logger';
+import { isDbConnectivityError } from './dbGuard';
 
 /** Errors safe to show to clients. Anything else becomes a generic message. */
 export class AppError extends Error {
@@ -50,6 +51,15 @@ export function errorHandler(err: unknown, req: Request, res: Response, _next: N
   }
   if (e?.type === 'entity.too.large') {
     return res.status(413).json({ error: { code: 'PAYLOAD_TOO_LARGE', message: 'The request is too large.' } });
+  }
+  if (isDbConnectivityError(err)) {
+    logger.warn('Database connectivity error on request', { path: req.path });
+    return res.status(503).json({
+      error: {
+        code: 'DATABASE_UNAVAILABLE',
+        message: 'The database is temporarily unavailable. Please try again shortly.',
+      },
+    });
   }
   logger.error('Unhandled error', { path: req.path, err: err as Error });
   // Never leak internal/DB errors
