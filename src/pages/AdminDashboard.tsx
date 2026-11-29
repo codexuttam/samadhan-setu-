@@ -1,8 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, Suspense, lazy } from 'react';
 import toast from 'react-hot-toast';
 import ChartCard from '../components/ChartCard';
 import AdminGovernancePanel from '../components/admin/AdminGovernancePanel';
-import type { AuthorityProfile } from '../lib/api';
+import { apiRequest, type AuthorityProfile } from '../lib/api';
+
+const InteractiveMap = lazy(() => import('../components/InteractiveMap'));
 import {
   Complaint,
   DEPARTMENTS,
@@ -66,6 +68,40 @@ export default function AdminDashboard({
   const isHi = language === 'hi';
   // Navigation subtabs inside admin
   const [activeTab, setActiveTab] = useState<'overview' | 'complaints' | 'escalated' | 'broadcast' | 'scorecard' | 'governance'>('overview');
+  const [heatmapWardId, setHeatmapWardId] = useState('');
+  const [liveDashboardMetrics, setLiveDashboardMetrics] = useState<{
+    totalComplaints: number;
+    pending: number;
+    inProgress: number;
+    resolved: number;
+    closed: number;
+    slaBreached: number;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!authUser) {
+      setLiveDashboardMetrics(null);
+      return;
+    }
+    apiRequest<{
+      metrics: {
+        totalComplaints: number;
+        pending: number;
+        inProgress: number;
+        resolved: number;
+        closed: number;
+        slaBreached: number;
+      };
+    }>('/api/authority/dashboard')
+      .then((res) => {
+        if (res?.metrics && res.metrics.totalComplaints > 0) {
+          setLiveDashboardMetrics(res.metrics);
+        }
+      })
+      .catch(() => {
+        setLiveDashboardMetrics(null);
+      });
+  }, [authUser]);
 
   // Broadcast state
   const [broadcastWardId, setBroadcastWardId] = useState('');
@@ -159,16 +195,16 @@ export default function AdminDashboard({
   const [overridePriority, setOverridePriority] = useState<'low' | 'medium' | 'high' | 'critical' | ''>('');
   const [internalNote, setInternalNote] = useState('');
 
-  // Compute metrics
-  const totalComplaints = complaints.length;
-  const pendingCount = complaints.filter((c) => c.status === 'Submitted').length;
-  const inProgressCount = complaints.filter((c) => c.status === 'In Progress').length;
-  const resolvedCount = complaints.filter((c) => c.status === 'Resolved' || c.status === 'Closed').length;
-  
+  // Compute metrics (prefer live authenticated DB counters when populated)
+  const localTotalComplaints = complaints.length;
+  const localPendingCount = complaints.filter((c) => c.status === 'Submitted').length;
+  const localInProgressCount = complaints.filter((c) => c.status === 'In Progress').length;
+  const localResolvedCount = complaints.filter((c) => c.status === 'Resolved' || c.status === 'Closed').length;
+
   // Rule-based SLA Breached calculation:
   // Breach is true if status is not resolved/closed AND current time is past SLA deadline,
   // or if resolved/closed and resolvedAt was past deadline.
-  const slaBreachedCount = complaints.filter((c) => {
+  const localSlaBreachedCount = complaints.filter((c) => {
     const now = Date.now();
     const deadline = new Date(c.slaDeadline).getTime();
     if (c.status !== 'Resolved' && c.status !== 'Closed') {
@@ -179,6 +215,14 @@ export default function AdminDashboard({
     }
     return false;
   }).length;
+
+  const totalComplaints = liveDashboardMetrics ? liveDashboardMetrics.totalComplaints : localTotalComplaints;
+  const pendingCount = liveDashboardMetrics ? liveDashboardMetrics.pending : localPendingCount;
+  const inProgressCount = liveDashboardMetrics ? liveDashboardMetrics.inProgress : localInProgressCount;
+  const resolvedCount = liveDashboardMetrics
+    ? liveDashboardMetrics.resolved + liveDashboardMetrics.closed
+    : localResolvedCount;
+  const slaBreachedCount = liveDashboardMetrics ? liveDashboardMetrics.slaBreached : localSlaBreachedCount;
 
   // Chart Data preparation
   const categoryCounts = CATEGORIES.map((cat) => {
@@ -613,6 +657,53 @@ export default function AdminDashboard({
             <ChartCard title={isHi ? 'समय के साथ शिकायत प्रवृत्ति' : 'Complaints Over Time Trend'} type="line" data={trendData} language={language} />
             <ChartCard title={isHi ? 'वार्ड के अनुसार शिकायत भार' : 'Complaints by Ward Load'} type="bar" data={wardCounts} language={language} />
             <ChartCard title={isHi ? 'विभागवार वितरण हिस्सेदारी' : 'Distribution Share by Bureau'} type="donut" data={categoryCounts} language={language} />
+          </div>
+
+          {/* Embedded Ward Hotspot & Density Map */}
+          <div className="bg-white border border-[#E5E7EB] rounded-2xl p-5 shadow-xs space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <div className="flex items-center gap-2">
+                  <h3 className="text-sm font-extrabold text-[#0F1B2D] flex items-center gap-1.5">
+                    <MapPin className="w-4 h-4 text-[#F4511E]" />
+                    {isHi ? 'वार्ड-स्तरीय लाइव शिकायत हॉटस्पॉट मानचित्र' : 'Ward-Level Live Grievance Hotspot Map'}
+                  </h3>
+                  {liveDashboardMetrics && (
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                      {isHi ? 'लाइव DB आँकड़े' : 'Live DB Metrics'}
+                    </span>
+                  )}
+                </div>
+                <p className="text-[11px] text-[#64748B] mt-0.5">
+                  {isHi
+                    ? 'अधिक शिकायत घनत्व वाले वार्डों की पहचान करने के लिए "हीटमैप" मोड पर स्विच करें।'
+                    : 'Toggle "Civic Heatmap" inside the map to visualize high-density civic grievance clusters across wards.'}
+                </p>
+              </div>
+              <select
+                value={heatmapWardId}
+                onChange={(e) => setHeatmapWardId(e.target.value)}
+                className="px-3 py-1.5 bg-slate-50 border border-[#E5E7EB] rounded-lg text-xs font-semibold text-slate-700"
+              >
+                <option value="">{isHi ? 'सभी वार्ड हाइलाइट करें' : 'Highlight All Wards'}</option>
+                {WARDS.map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {tWard(w.id, language, w.name)}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="h-[340px] rounded-xl overflow-hidden">
+              <Suspense
+                fallback={
+                  <div className="h-full flex items-center justify-center bg-slate-50 text-slate-500 text-xs font-bold">
+                    {isHi ? 'मानचित्र लोड हो रहा है...' : 'Loading interactive map...'}
+                  </div>
+                }
+              >
+                <InteractiveMap interactive={false} highlightWardId={heatmapWardId || undefined} language={language} />
+              </Suspense>
+            </div>
           </div>
 
           {/* SLA Escalation rules card info */}
