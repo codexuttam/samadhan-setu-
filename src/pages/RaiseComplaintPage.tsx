@@ -204,6 +204,10 @@ export default function RaiseComplaintPage({
   const [otpCode, setOtpCode] = useState('');
   const [otpVerified, setOtpVerified] = useState(false);
   const [otpError, setOtpError] = useState('');
+  const [otpChallengeId, setOtpChallengeId] = useState<string | null>(null);
+  const [otpVerificationToken, setOtpVerificationToken] = useState<string>('DEMO_VERIFIED_TOKEN');
+  const [isDemoOtpMode, setIsDemoOtpMode] = useState(false);
+  const [isOtpBusy, setIsOtpBusy] = useState(false);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [successComplaintId, setSuccessComplaintId] = useState<string | null>(null);
@@ -337,27 +341,99 @@ export default function RaiseComplaintPage({
     }
   };
 
-  const handleSendOtpSimulated = () => {
-    if (!citizenPhone.trim()) return;
-    setOtpSent(true);
+  const handleSendOtp = async () => {
+    const cleanedPhone = citizenPhone.replace(/\s+/g, '');
+    if (!cleanedPhone) return;
+    setIsOtpBusy(true);
     setOtpError('');
+
+    try {
+      const res = await fetch('/api/public/otp/request', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone: cleanedPhone, purpose: 'CREATE_TICKET' }),
+      });
+
+      if (res.ok) {
+        const data = await res.json();
+        setOtpChallengeId(data.challengeId || null);
+        setIsDemoOtpMode(false);
+        setOtpSent(true);
+        const devHint = data.devCode
+          ? isHi
+            ? ` (डेव कोड: ${data.devCode})`
+            : ` (Dev code: ${data.devCode})`
+          : '';
+        toast.success(
+          isHi
+            ? `🔐 OTP भेजा गया! कृपया 6-अंकीय कोड दर्ज करें।${devHint}`
+            : `🔐 OTP dispatched! Enter your 6-digit verification code.${devHint}`,
+        );
+        return;
+      }
+      if (res.status < 500) {
+        const errData = await res.json().catch(() => ({}));
+        setOtpError(errData?.error?.message || (isHi ? 'OTP भेजने में त्रुटि हुई।' : 'Could not send OTP.'));
+        return;
+      }
+    } catch {
+      // Network/DB offline fallback below
+    } finally {
+      setIsOtpBusy(false);
+    }
+
+    // Graceful offline/demo fallback when DB is unreachable
+    setOtpChallengeId(null);
+    setIsDemoOtpMode(true);
+    setOtpSent(true);
     toast(
       isHi
-        ? '🔐 डेमो OTP भेजा गया! सबमिट पूरा करने के लिए सत्यापन कोड "2026" दर्ज करें।'
-        : '🔐 Demo OTP Sent! Use verification code: "2026" to complete submission.',
+        ? '🔐 डेमो OTP मोड सक्रिय! सत्यापन के लिए कोड "2026" दर्ज करें।'
+        : '🔐 Demo OTP mode active (DB offline)! Enter code "2026" to verify.',
     );
   };
 
-  const handleVerifyOtpSimulated = () => {
-    if (otpCode === '2026') {
+  const handleVerifyOtp = async () => {
+    const code = otpCode.trim();
+    if (!code) return;
+    setOtpError('');
+
+    if (isDemoOtpMode || !otpChallengeId) {
+      if (code === '2026') {
+        setOtpVerificationToken('DEMO_VERIFIED_TOKEN');
+        setOtpVerified(true);
+        toast.success(isHi ? '✓ मोबाइल नंबर सत्यापित!' : '✓ Mobile number verified!');
+      } else {
+        setOtpError(
+          isHi
+            ? 'अमान्य कोड! इस डेमो सत्यापन के लिए "2026" दर्ज करें।'
+            : 'Invalid code! Enter "2026" for this demo verification.',
+        );
+      }
+      return;
+    }
+
+    setIsOtpBusy(true);
+    try {
+      const res = await fetch('/api/public/otp/verify-create', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ challengeId: otpChallengeId, code }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.token) {
+        setOtpError(
+          data?.error?.message || (isHi ? 'OTP कोड गलत या समाप्त हो गया है।' : 'Invalid or expired OTP code.'),
+        );
+        return;
+      }
+      setOtpVerificationToken(data.token);
       setOtpVerified(true);
-      setOtpError('');
-    } else {
-      setOtpError(
-        isHi
-          ? 'अमान्य कोड! इस डेमो सत्यापन के लिए "2026" दर्ज करें।'
-          : 'Invalid code! Enter "2026" for this demo verification.',
-      );
+      toast.success(isHi ? '✓ मोबाइल नंबर OTP द्वारा सत्यापित!' : '✓ Mobile number verified via OTP!');
+    } catch {
+      setOtpError(isHi ? 'OTP सत्यापन नेटवर्क त्रुटि। पुनः प्रयास करें।' : 'Network error verifying OTP. Please retry.');
+    } finally {
+      setIsOtpBusy(false);
     }
   };
 
@@ -380,7 +456,7 @@ export default function RaiseComplaintPage({
       ...(lat ? { latitude: lat.toString() } : {}),
       ...(lng ? { longitude: lng.toString() } : {}),
       phone: citizenPhone || '+919876543210',
-      otpVerificationToken: 'DEMO_VERIFIED_TOKEN',
+      otpVerificationToken: otpVerificationToken || 'DEMO_VERIFIED_TOKEN',
     };
 
     const queueOffline = async () => {
@@ -1069,10 +1145,21 @@ export default function RaiseComplaintPage({
                 {!otpVerified && (
                   <button
                     type="button"
-                    onClick={handleSendOtpSimulated}
-                    className="bg-[#0F1B2D] hover:bg-slate-800 text-white px-4 py-2.5 rounded-lg text-xs font-bold uppercase tracking-wider transition-colors shrink-0"
+                    disabled={isOtpBusy}
+                    onClick={() => void handleSendOtp()}
+                    className="bg-[#0F1B2D] hover:bg-slate-800 disabled:opacity-60 text-white px-4 py-2.5 rounded-lg text-xs font-bold uppercase tracking-wider transition-colors shrink-0"
                   >
-                    {otpSent ? (isHi ? 'OTP पुनः भेजें' : 'Resend OTP') : (isHi ? 'OTP भेजें' : 'Send OTP')}
+                    {isOtpBusy
+                      ? isHi
+                        ? 'भेजा जा रहा है...'
+                        : 'Sending...'
+                      : otpSent
+                      ? isHi
+                        ? 'OTP पुनः भेजें'
+                        : 'Resend OTP'
+                      : isHi
+                      ? 'OTP भेजें'
+                      : 'Send OTP'}
                   </button>
                 )}
               </div>
@@ -1086,30 +1173,39 @@ export default function RaiseComplaintPage({
                   <span className="font-bold text-[#0F1B2D]">{isHi ? 'OTP कोड सत्यापित करें' : 'Verify Code'}</span>
                 </div>
                 <p className="text-[11px] text-slate-500">
-                  {isHi ? (
-                    <>
-                      {citizenPhone} पर भेजा गया सत्यापन कोड दर्ज करें। इस डेमो के लिए <strong className="text-[#0F1B2D]">2026</strong> दर्ज करें।
-                    </>
+                  {isDemoOtpMode ? (
+                    isHi ? (
+                      <>
+                        {citizenPhone} के लिए डेमो मोड सक्रिय है। सत्यापन के लिए <strong className="text-[#0F1B2D]">2026</strong> दर्ज करें।
+                      </>
+                    ) : (
+                      <>
+                        Demo verification active for {citizenPhone}. Enter <strong className="text-[#0F1B2D]">2026</strong> to continue.
+                      </>
+                    )
+                  ) : isHi ? (
+                    <>{citizenPhone} पर भेजा गया 6-अंकीय OTP कोड दर्ज करें।</>
                   ) : (
-                    <>
-                      Enter the verification code sent to {citizenPhone}. For this demo, type <strong className="text-[#0F1B2D]">2026</strong>.
-                    </>
+                    <>Enter the 6-digit OTP verification code sent to {citizenPhone}.</>
                   )}
                 </p>
                 <div className="flex gap-2">
                   <input
                     type="text"
+                    inputMode="numeric"
+                    maxLength={6}
                     value={otpCode}
-                    onChange={(e) => setOtpCode(e.target.value)}
-                    placeholder={isHi ? 'जैसे 2026' : 'e.g. 2026'}
-                    className="max-w-[120px] px-3 py-2 bg-white border border-[#E5E7EB] rounded-lg text-center text-xs font-bold font-mono tracking-widest text-[#0F172A]"
+                    onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ''))}
+                    placeholder={isDemoOtpMode ? '2026' : '123456'}
+                    className="max-w-[140px] px-3 py-2 bg-white border border-[#E5E7EB] rounded-lg text-center text-xs font-bold font-mono tracking-widest text-[#0F172A]"
                   />
                   <button
                     type="button"
-                    onClick={handleVerifyOtpSimulated}
-                    className="bg-[#16A34A] hover:bg-emerald-600 text-white px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-wider transition-colors"
+                    disabled={isOtpBusy}
+                    onClick={() => void handleVerifyOtp()}
+                    className="bg-[#16A34A] hover:bg-emerald-600 disabled:opacity-60 text-white px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-wider transition-colors"
                   >
-                    {isHi ? 'OTP सत्यापित करें' : 'Verify OTP'}
+                    {isOtpBusy ? (isHi ? 'जांच...' : 'Verifying...') : isHi ? 'OTP सत्यापित करें' : 'Verify OTP'}
                   </button>
                 </div>
                 {otpError && <p className="text-red-500 text-[10px] font-bold mt-1">{otpError}</p>}
