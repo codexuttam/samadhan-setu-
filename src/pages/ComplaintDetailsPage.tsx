@@ -20,6 +20,7 @@ import {
   ShieldCheck,
   Printer,
   Search,
+  Share2,
 } from 'lucide-react';
 
 interface ComplaintDetailsPageProps {
@@ -275,6 +276,21 @@ export default function ComplaintDetailsPage({
   const assignedDept = DEPARTMENTS.find((d) => d.id === complaint.departmentId);
   const assignedOfficer = OFFICERS.find((o) => o.id === complaint.assignedOfficerId);
 
+  const isActiveSla = complaint.status !== 'Resolved' && complaint.status !== 'Closed';
+  const slaDiffMs = new Date(complaint.slaDeadline).getTime() - Date.now();
+  const slaHoursAbs = Math.max(1, Math.ceil(Math.abs(slaDiffMs) / 3600_000));
+  const isSlaOverdue = isActiveSla && (complaint.slaBreached || slaDiffMs < 0);
+
+  const handleCopyShareLink = async () => {
+    const shareUrl = `${window.location.origin}/track/${encodeURIComponent(complaint.id)}`;
+    try {
+      await navigator.clipboard?.writeText(shareUrl);
+      toast.success(isHi ? '🔗 ट्रैकिंग लिंक कॉपी हो गया!' : '🔗 Shareable tracking link copied!');
+    } catch {
+      toast.error(isHi ? 'लिंक कॉपी नहीं हो सका।' : 'Could not copy tracking link.');
+    }
+  };
+
   // Add comments / additional info
   const handleAddComment = (e: React.FormEvent) => {
     e.preventDefault();
@@ -418,6 +434,37 @@ export default function ComplaintDetailsPage({
             </>
           )}
         </button>
+
+        <button
+          type="button"
+          onClick={handleCopyShareLink}
+          className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all border cursor-pointer bg-white hover:bg-slate-50 text-slate-700 border-slate-200 shadow-xs"
+          title={isHi ? 'ट्रैकिंग लिंक कॉपी करें' : 'Copy shareable tracking link'}
+        >
+          <Share2 className="w-3.5 h-3.5 text-[#F4511E]" />
+          <span>{isHi ? 'लिंक शेयर करें' : 'Share Link'}</span>
+        </button>
+
+        {isActiveSla && (
+          <span
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border ${
+              isSlaOverdue
+                ? 'bg-red-50 text-red-700 border-red-200'
+                : slaHoursAbs <= 12
+                ? 'bg-amber-50 text-amber-800 border-amber-200'
+                : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+            }`}
+          >
+            <Clock className="w-3.5 h-3.5" />
+            {isSlaOverdue
+              ? isHi
+                ? `SLA समय-सीमा ${slaHoursAbs} घंटे पार`
+                : `SLA Overdue by ${slaHoursAbs}h`
+              : isHi
+              ? `SLA: ${slaHoursAbs} घंटे शेष`
+              : `SLA: ${slaHoursAbs}h remaining`}
+          </span>
+        )}
       </div>
 
       {/* Grid of details */}
@@ -486,7 +533,9 @@ export default function ComplaintDetailsPage({
                     <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider block">
                       {isHi ? 'पता' : 'Address'}
                     </span>
-                    <span className="font-semibold text-[#0F172A]">{complaint.address}, Dwarka, Delhi - {complaint.pincode}</span>
+                    <span className="font-semibold text-[#0F172A]">
+                      {complaint.address}, {complaint.city || (isHi ? 'दिल्ली' : 'Delhi')} - {complaint.pincode}
+                    </span>
                   </div>
                 </div>
 

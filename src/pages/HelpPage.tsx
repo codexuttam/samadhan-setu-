@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import toast from 'react-hot-toast';
-import { HelpCircle, ChevronDown, Mail, Phone, Calendar, ArrowRight } from 'lucide-react';
+import { HelpCircle, ChevronDown, Mail, Phone, Calendar, ArrowRight, Search, ShieldAlert } from 'lucide-react';
 
 interface FaqItem {
   question: string;
@@ -14,6 +14,7 @@ interface HelpPageProps {
 export default function HelpPage({ language = 'en' }: HelpPageProps) {
   const isHi = language === 'hi';
   const [activeFaq, setActiveFaq] = useState<number | null>(0);
+  const [faqSearch, setFaqSearch] = useState('');
   const [contactName, setContactName] = useState('');
   const [contactEmail, setContactEmail] = useState('');
   const [contactMsg, setContactMsg] = useState('');
@@ -69,6 +70,21 @@ export default function HelpPage({ language = 'en' }: HelpPageProps) {
         },
       ];
 
+  const filteredFaqs = faqs.filter((f) => {
+    const q = faqSearch.trim().toLowerCase();
+    if (!q) return true;
+    return f.question.toLowerCase().includes(q) || f.answer.toLowerCase().includes(q);
+  });
+
+  const emergencyHelplines = [
+    { number: '112', label: isHi ? 'राष्ट्रीय आपातकाल (पुलिस)' : 'National Emergency / Police' },
+    { number: '101', label: isHi ? 'अग्निशमन (फ़ायर ब्रिगेड)' : 'Fire Brigade' },
+    { number: '108', label: isHi ? 'एम्बुलेंस सेवा' : 'Ambulance' },
+    { number: '1916', label: isHi ? 'दिल्ली जल बोर्ड (पानी/सीवर)' : 'Delhi Jal Board (Water/Sewer)' },
+    { number: '155305', label: isHi ? 'नगर निगम (MCD) हेल्पलाइन' : 'Municipal Corporation (MCD)' },
+    { number: '19123', label: isHi ? 'बिजली आपातकाल / तार टूटना' : 'Electricity / Live Wire Hazard' },
+  ];
+
   const handleSupportSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!contactName || !contactEmail || !contactMsg) return;
@@ -100,35 +116,79 @@ export default function HelpPage({ language = 'en' }: HelpPageProps) {
         </p>
       </div>
 
+      {/* 24x7 Emergency Municipal Helplines Strip */}
+      <div className="bg-red-50/70 border border-red-200 rounded-2xl p-5 space-y-3">
+        <div className="flex items-center gap-2 text-red-900">
+          <ShieldAlert className="w-4 h-4 text-red-600 shrink-0" />
+          <h2 className="text-xs font-extrabold uppercase tracking-wider">
+            {isHi ? '24×7 आपातकालीन नागरिक हेल्पलाइन (तुरंत कॉल करें)' : '24×7 Emergency Municipal Helplines (Tap to Call)'}
+          </h2>
+        </div>
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+          {emergencyHelplines.map((h) => (
+            <a
+              key={h.number}
+              href={`tel:${h.number}`}
+              className="bg-white hover:bg-red-50 border border-red-100 rounded-xl p-3 flex flex-col justify-between transition-colors shadow-xs"
+            >
+              <span className="font-mono text-base font-black text-red-600 flex items-center gap-1">
+                <Phone className="w-3.5 h-3.5" /> {h.number}
+              </span>
+              <span className="text-[10px] font-bold text-slate-700 mt-1 leading-snug">{h.label}</span>
+            </a>
+          ))}
+        </div>
+      </div>
+
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         
         {/* Left: Faq accordions (7 columns) */}
         <div className="lg:col-span-7 space-y-3">
-          <h2 className="text-base font-extrabold uppercase tracking-widest text-[#0F1B2D] mb-4 flex items-center gap-1.5">
-            <HelpCircle className="w-5 h-5 text-[#F4511E]" /> {isHi ? 'अक्सर पूछे जाने वाले प्रश्न' : 'Frequently Asked Questions'}
-          </h2>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+            <h2 className="text-base font-extrabold uppercase tracking-widest text-[#0F1B2D] flex items-center gap-1.5">
+              <HelpCircle className="w-5 h-5 text-[#F4511E]" /> {isHi ? 'अक्सर पूछे जाने वाले प्रश्न' : 'Frequently Asked Questions'}
+            </h2>
+            <div className="relative w-full sm:w-64">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={faqSearch}
+                onChange={(e) => setFaqSearch(e.target.value)}
+                placeholder={isHi ? 'FAQ में खोजें (जैसे SLA, OTP)...' : 'Search FAQs (e.g. SLA, OTP)...'}
+                className="w-full pl-8 pr-3 py-2 bg-white border border-[#E5E7EB] rounded-lg text-xs focus:outline-none focus:border-[#F4511E]"
+              />
+            </div>
+          </div>
 
           <div className="space-y-2">
-            {faqs.map((faq, idx) => {
-              const isOpen = activeFaq === idx;
-              return (
-                <div key={idx} className="bg-white border border-[#E5E7EB] rounded-xl overflow-hidden transition-all">
-                  <button
-                    onClick={() => setActiveFaq(isOpen ? null : idx)}
-                    className="w-full text-left p-4 sm:p-5 font-bold text-sm text-[#0F1B2D] flex justify-between items-center gap-4 hover:bg-slate-50/50"
-                  >
-                    <span>{faq.question}</span>
-                    <ChevronDown className={`w-4 h-4 text-[#64748B] transition-transform ${isOpen ? 'transform rotate-180 text-[#F4511E]' : ''}`} />
-                  </button>
+            {filteredFaqs.length === 0 ? (
+              <div className="bg-white border border-[#E5E7EB] rounded-xl p-8 text-center text-slate-500">
+                {isHi
+                  ? `"${faqSearch}" से मेल खाने वाला कोई प्रश्न नहीं मिला। कृपया दाईं ओर हेल्पडेस्क फ़ॉर्म से पूछें।`
+                  : `No FAQs matched "${faqSearch}". Feel free to reach out using the helpdesk form on the right.`}
+              </div>
+            ) : (
+              filteredFaqs.map((faq, idx) => {
+                const isOpen = activeFaq === idx;
+                return (
+                  <div key={idx} className="bg-white border border-[#E5E7EB] rounded-xl overflow-hidden transition-all">
+                    <button
+                      onClick={() => setActiveFaq(isOpen ? null : idx)}
+                      className="w-full text-left p-4 sm:p-5 font-bold text-sm text-[#0F1B2D] flex justify-between items-center gap-4 hover:bg-slate-50/50"
+                    >
+                      <span>{faq.question}</span>
+                      <ChevronDown className={`w-4 h-4 text-[#64748B] transition-transform ${isOpen ? 'transform rotate-180 text-[#F4511E]' : ''}`} />
+                    </button>
 
-                  {isOpen && (
-                    <div className="p-5 border-t border-slate-100 text-xs text-[#475569] leading-relaxed font-medium bg-slate-50/20 whitespace-pre-line">
-                      {faq.answer}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
+                    {isOpen && (
+                      <div className="p-5 border-t border-slate-100 text-xs text-[#475569] leading-relaxed font-medium bg-slate-50/20 whitespace-pre-line">
+                        {faq.answer}
+                      </div>
+                    )}
+                  </div>
+                );
+              })
+            )}
           </div>
         </div>
 
