@@ -19,6 +19,7 @@ const ComplaintDetailsPage = lazy(() => import('./pages/ComplaintDetailsPage'));
 const HowItWorksPage = lazy(() => import('./pages/HowItWorksPage'));
 const HelpPage = lazy(() => import('./pages/HelpPage'));
 const AuthorityAuthPage = lazy(() => import('./pages/AuthorityAuthPage'));
+const SecureVerificationPage = lazy(() => import('./pages/SecureVerificationPage'));
 
 // Data Layer
 import {
@@ -536,6 +537,14 @@ export default function App() {
                   language={language}
                 />
               }
+            />
+            <Route
+              path="/track/secure/:token"
+              element={<SecureVerificationPage language={language} setPage={navigateTo} />}
+            />
+            <Route
+              path="/verify/:token"
+              element={<SecureVerificationPage language={language} setPage={navigateTo} />}
             />
             <Route
               path="/track/:ref"
