@@ -1,8 +1,8 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import toast from 'react-hot-toast';
 import { Complaint, OFFICERS, ComplaintUpdate } from '../data/mockData';
 import { tSubcategory, tStatus, tDepartment } from '../i18n/translations';
-import { getCsrfToken } from '../lib/api';
+import { apiRequest, getCsrfToken, type AuthorityProfile } from '../lib/api';
 import {
   CheckCircle2,
   Clock,
@@ -18,6 +18,7 @@ import {
   ShieldCheck,
   ShieldAlert,
   Loader2,
+  Sparkles,
 } from 'lucide-react';
 
 interface OfficerPortalProps {
@@ -28,6 +29,7 @@ interface OfficerPortalProps {
   setPage: (page: string) => void;
   setSelectedTrackedId: (id: string) => void;
   setTrackingInput: (id: string) => void;
+  authUser?: AuthorityProfile | null;
   language?: 'en' | 'hi';
 }
 
@@ -39,16 +41,87 @@ export default function OfficerPortal({
   setPage,
   setSelectedTrackedId,
   setTrackingInput,
+  authUser,
   language = 'en',
 }: OfficerPortalProps) {
   const isHi = language === 'hi';
   const currentOfficer = OFFICERS.find((o) => o.id === officerId) || OFFICERS[0];
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
-  
+  const [liveQueue, setLiveQueue] = useState<Complaint[] | null>(null);
+
+  // Hydrate scoped officer queue from backend when signed in
+  useEffect(() => {
+    if (!authUser) {
+      setLiveQueue(null);
+      return;
+    }
+    apiRequest<{
+      tickets: Array<{
+        id: string;
+        publicReference: string;
+        category: string;
+        title: string;
+        status: string;
+        priority: string;
+        ward: string;
+        slaDeadline: string | null;
+        createdAt: string;
+      }>;
+    }>('/api/authority/complaints?limit=25')
+      .then((res) => {
+        if (!Array.isArray(res.tickets) || res.tickets.length === 0) return;
+        const mapStatus = (s: string): Complaint['status'] => {
+          if (s === 'RESOLVED') return 'Resolved';
+          if (s === 'CLOSED') return 'Closed';
+          if (s === 'ESCALATED') return 'Escalated';
+          if (s === 'IN_PROGRESS' || s === 'INSPECTION' || s === 'ACCEPTED') return 'In Progress';
+          if (s === 'ASSIGNED') return 'Assigned';
+          return 'Submitted';
+        };
+        const mapped: Complaint[] = res.tickets.map((t) => ({
+          id: t.publicReference || t.id,
+          citizenId: 'cit_live',
+          citizenName: 'Citizen (Verified)',
+          citizenPhone: '+91 ••••••',
+          citizenEmail: '',
+          categoryId: 'roads_potholes',
+          subcategory: t.category || 'General',
+          departmentId: 'dept_roads',
+          wardId: 'ward_12',
+          assignedOfficerId: officerId,
+          title: t.title,
+          description: t.title,
+          priority: (t.priority?.toLowerCase() as Complaint['priority']) || 'medium',
+          latitude: 28.5912,
+          longitude: 77.0423,
+          address: t.ward || 'Assigned Ward',
+          city: 'Delhi',
+          pincode: '110075',
+          status: mapStatus(t.status),
+          createdAt: t.createdAt,
+          updatedAt: t.createdAt,
+          slaDeadline: t.slaDeadline || new Date(Date.now() + 24 * 3600_000).toISOString(),
+          slaBreached: false,
+          evidenceUrls: [],
+        }));
+        setLiveQueue(mapped);
+      })
+      .catch(() => {
+        setLiveQueue(null);
+      });
+  }, [authUser, officerId]);
+
   // Proof states
   const [resolutionNote, setResolutionNote] = useState('');
   const [proofFile, setProofFile] = useState<{ file: File; previewUrl: string; name: string } | null>(null);
   const [isSubmittingProof, setIsSubmittingProof] = useState(false);
+  const [isAiChecking, setIsAiChecking] = useState(false);
+  const [aiCheckResult, setAiCheckResult] = useState<{
+    verifiedByAi: boolean;
+    confidenceScore: number;
+    isAuthentic: boolean;
+    analysis: string;
+  } | null>(null);
 
   // Anti-fraud geofencing states
   const [isCheckingGps, setIsCheckingGps] = useState(false);
@@ -67,6 +140,56 @@ export default function OfficerPortal({
       }
       return null;
     });
+    setAiCheckResult(null);
+  };
+
+  const handleAiVerifyProof = async (job: Complaint) => {
+    if (!proofFile?.file) return;
+    setIsAiChecking(true);
+    setAiCheckResult(null);
+    try {
+      const base64 = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const result = String(reader.result || '');
+          resolve(result.includes(',') ? result.split(',')[1] : result);
+        };
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(proofFile.file);
+      });
+
+      const res = await fetch('/api/ai/verify-resolution', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          issueDescription: `${job.title}: ${resolutionNote || job.description}`,
+          afterImageBase64: {
+            data: base64,
+            mimeType: proofFile.file.type || 'image/jpeg',
+          },
+        }),
+      });
+      if (!res.ok) {
+        toast(
+          isHi
+            ? 'AI फ़ोटो जांच के लिए अधिकारी साइन-इन आवश्यक है।'
+            : 'Sign in via Authority Login to run live Gemini Vision pre-check.',
+        );
+        return;
+      }
+      const data = await res.json();
+      setAiCheckResult({
+        verifiedByAi: Boolean(data.verifiedByAi),
+        confidenceScore: Number(data.confidenceScore) || 0,
+        isAuthentic: Boolean(data.isAuthentic),
+        analysis: data.analysis || '',
+      });
+    } catch {
+      toast.error(isHi ? 'AI फ़ोटो सत्यापन विफल रहा।' : 'AI visual check failed.');
+    } finally {
+      setIsAiChecking(false);
+    }
   };
 
   const handleProofFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -143,8 +266,8 @@ export default function OfficerPortal({
     );
   };
 
-  // Filter complaints assigned to this officer
-  const assignedJobs = complaints.filter((c) => c.assignedOfficerId === officerId);
+  // Filter complaints assigned to this officer (prefer live DB queue when signed in)
+  const assignedJobs = liveQueue && liveQueue.length > 0 ? liveQueue : complaints.filter((c) => c.assignedOfficerId === officerId);
 
   // Subsections counts
   const totalJobs = assignedJobs.length;
@@ -153,7 +276,21 @@ export default function OfficerPortal({
   const nearSlaJobs = assignedJobs.filter((c) => c.status === 'Escalated' || (c as any).escalationLevel > 0).length;
   const resolvedJobs = assignedJobs.filter((c) => c.status === 'Resolved' || c.status === 'Closed').length;
 
-  const handleAcceptJob = (complaint: Complaint) => {
+  const handleAcceptJob = async (complaint: Complaint) => {
+    const csrf = getCsrfToken();
+    if (csrf) {
+      try {
+        await fetch(`/api/authority/complaints/${encodeURIComponent(complaint.id)}/transition`, {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
+          body: JSON.stringify({ toStatus: 'IN_PROGRESS' }),
+        });
+      } catch {
+        // Keep local update working if offline
+      }
+    }
+
     const updated: Complaint = {
       ...complaint,
       status: 'In Progress',
@@ -274,8 +411,13 @@ export default function OfficerPortal({
           <span className="text-[10px] font-extrabold tracking-widest text-[#F4511E] bg-orange-50 px-2.5 py-1 rounded-md border border-orange-100 uppercase">
             {isHi ? 'नगर निगम संचालन बोर्ड' : 'MUNICIPAL OPERATIONS BOARD'}
           </span>
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-[#0F1B2D] mt-2">
-            {isHi ? `स्वागत है, ${currentOfficer.name}` : `Welcome back, ${currentOfficer.name}`}
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-[#0F1B2D] mt-2 flex flex-wrap items-center gap-2">
+            <span>{isHi ? `स्वागत है, ${authUser?.name || currentOfficer.name}` : `Welcome back, ${authUser?.name || currentOfficer.name}`}</span>
+            {liveQueue && liveQueue.length > 0 && (
+              <span className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                {isHi ? 'लाइव DB कतार' : 'Live DB Queue'}
+              </span>
+            )}
           </h1>
           <p className="text-xs text-[#64748B] mt-1">
             {isHi ? 'विभाग:' : 'Department:'}{' '}
@@ -529,6 +671,49 @@ export default function OfficerPortal({
                         alt={isHi ? 'समाधान प्रमाण पूर्वावलोकन' : 'Resolution proof preview'}
                         className="w-full max-h-44 object-cover rounded-lg border border-emerald-200 bg-white"
                       />
+                      <div className="flex items-center justify-between gap-2 pt-1">
+                        <button
+                          type="button"
+                          disabled={isAiChecking}
+                          onClick={() => void handleAiVerifyProof(selectedJobObj)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#0F1B2D] hover:bg-slate-800 disabled:opacity-60 text-white rounded-lg text-[10px] font-bold uppercase tracking-wider"
+                        >
+                          {isAiChecking ? (
+                            <Loader2 className="w-3 h-3 animate-spin text-[#FF6A2A]" />
+                          ) : (
+                            <Sparkles className="w-3 h-3 text-[#FF6A2A]" />
+                          )}
+                          <span>
+                            {isAiChecking
+                              ? isHi
+                                ? 'AI जांच जारी...'
+                                : 'Checking with AI...'
+                              : isHi
+                              ? 'AI फ़ोटो गुणवत्ता जांचें'
+                              : 'Run AI Photo Pre-Check'}
+                          </span>
+                        </button>
+                        {aiCheckResult && (
+                          <span
+                            className={`text-[10px] font-extrabold px-2 py-0.5 rounded ${
+                              aiCheckResult.verifiedByAi && aiCheckResult.isAuthentic
+                                ? 'bg-emerald-100 text-emerald-800'
+                                : 'bg-amber-100 text-amber-800'
+                            }`}
+                          >
+                            {aiCheckResult.verifiedByAi
+                              ? `AI: ${aiCheckResult.confidenceScore}%`
+                              : isHi
+                              ? 'मैनुअल समीक्षा आवश्यक'
+                              : 'Manual Review'}
+                          </span>
+                        )}
+                      </div>
+                      {aiCheckResult?.analysis && (
+                        <p className="text-[11px] text-slate-700 bg-white border border-emerald-100 rounded-lg p-2">
+                          {aiCheckResult.analysis}
+                        </p>
+                      )}
                     </div>
                   ) : (
                     <label className="border-2 border-dashed border-slate-200 hover:border-[#F4511E] bg-slate-50 rounded-xl p-6 text-center transition-all cursor-pointer flex flex-col items-center justify-center gap-1 text-[#64748B]">

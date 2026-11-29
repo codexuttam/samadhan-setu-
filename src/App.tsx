@@ -587,6 +587,7 @@ export default function App() {
                   setPage={navigateTo}
                   setSelectedTrackedId={updateSelectedTrackedId}
                   setTrackingInput={setTrackingInput}
+                  authUser={authUser}
                   language={language}
                 />
               }
