@@ -149,12 +149,18 @@ export default function App() {
     setSelectedTrackedId(id);
   };
 
-  // Sync `?track=<ID>` deep links into canonical `/track/<ID>` route on first mount
+  // Sync `?track=<ID>` and legacy `?page=<key>` deep links into canonical routes on mount
   useEffect(() => {
     if (initialTrackRef && !location.pathname.startsWith('/track')) {
       navigate(`/track/${encodeURIComponent(initialTrackRef)}`, { replace: true });
+      return;
     }
-  }, [initialTrackRef, location.pathname, navigate]);
+    const params = new URLSearchParams(location.search);
+    const legacyPage = params.get('page');
+    if (legacyPage && PAGE_PATHS[legacyPage] && location.pathname === '/') {
+      navigate(PAGE_PATHS[legacyPage], { replace: true });
+    }
+  }, [initialTrackRef, location.pathname, location.search, navigate]);
 
   // Quietly hydrate live authority session if cookie is present
   useEffect(() => {

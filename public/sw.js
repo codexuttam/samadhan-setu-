@@ -4,7 +4,7 @@
  * and seamless offline fallback for citizens & field officers.
  */
 
-const CACHE_NAME = 'samadhan-setu-cache-v3';
+const CACHE_NAME = 'samadhan-setu-cache-v4';
 const PRECACHE_URLS = [
   '/',
   '/index.html',
@@ -46,6 +46,8 @@ self.addEventListener('fetch', (event) => {
     url.origin !== self.location.origin ||
     url.pathname.startsWith('/api/') ||
     url.pathname.startsWith('/authority/') ||
+    url.pathname.startsWith('/verify/') ||
+    url.pathname.startsWith('/track/secure/') ||
     event.request.method !== 'GET'
   ) {
     return;

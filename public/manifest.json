@@ -2,11 +2,13 @@
   "name": "Samadhan Setu • समाधान सेतु",
   "short_name": "SamadhanSetu",
   "description": "Citizen-Centric Municipal Grievance Redressal & Field SLA System",
+  "lang": "en-IN",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#F8FAFC",
   "theme_color": "#0F1B2D",
   "orientation": "portrait-primary",
+  "categories": ["government", "utilities"],
   "icons": [
     {
       "src": "/favicon.jpg",
@@ -25,14 +27,20 @@
     {
       "name": "File Grievance",
       "short_name": "Raise",
-      "url": "/?page=raise",
+      "url": "/raise",
       "description": "Report a civic grievance immediately"
     },
     {
       "name": "Track Grievance",
       "short_name": "Track",
-      "url": "/?page=track",
+      "url": "/track",
       "description": "Check real-time complaint status and SLA target"
+    },
+    {
+      "name": "Emergency Helplines",
+      "short_name": "Help",
+      "url": "/help",
+      "description": "24x7 municipal helplines and citizen FAQ"
     }
   ]
 }
