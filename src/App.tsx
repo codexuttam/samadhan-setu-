@@ -219,6 +219,16 @@ export default function App() {
 
   // Notification center overlay toggle
   const [showNotificationCenter, setShowNotificationCenter] = useState(false);
+  const [notifFilter, setNotifFilter] = useState<'all' | 'unread'>('all');
+
+  useEffect(() => {
+    if (!showNotificationCenter) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowNotificationCenter(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showNotificationCenter]);
 
   // Network Connectivity State (PWA Offline Resilience)
   const [isOnline, setIsOnline] = useState<boolean>(navigator.onLine);
@@ -511,13 +521,25 @@ export default function App() {
 
       {/* NOTIFICATION SATELLITE DRAWER PANEL */}
       {showNotificationCenter && (
-        <div className="fixed inset-y-0 right-0 w-80 bg-white border-l border-slate-200 shadow-2xl z-50 p-5 flex flex-col justify-between">
+        <div
+          className="fixed inset-0 z-50 bg-black/40 backdrop-blur-[1px] flex justify-end"
+          onClick={() => setShowNotificationCenter(false)}
+        >
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={language === 'hi' ? 'अलर्ट्स हब' : 'Alerts Hub'}
+          onClick={(e) => e.stopPropagation()}
+          className="w-80 sm:w-96 max-w-full h-full bg-white border-l border-slate-200 shadow-2xl p-5 flex flex-col justify-between"
+        >
           <div className="space-y-4">
             <div className="flex justify-between items-center border-b border-slate-100 pb-3">
               <h3 className="text-xs font-bold uppercase tracking-widest text-[#0F1B2D] flex items-center gap-1.5">
                 <Bell className="w-4 h-4 text-[#F4511E]" /> {language === 'hi' ? 'अलर्ट्स हब' : 'Alerts Hub'}
               </h3>
               <button
+                type="button"
+                aria-label={language === 'hi' ? 'अलर्ट्स बंद करें' : 'Close alerts'}
                 onClick={() => setShowNotificationCenter(false)}
                 className="p-1 rounded-full hover:bg-slate-100 text-slate-500"
               >
@@ -525,13 +547,54 @@ export default function App() {
               </button>
             </div>
 
-            <div className="space-y-3.5 overflow-y-auto max-h-[75vh] pr-1">
-              {notifications.length === 0 ? (
-                <p className="text-xs text-slate-400 text-center py-8">
-                  {language === 'hi' ? 'कोई सक्रिय सूचना नहीं है।' : 'No notifications active.'}
-                </p>
-              ) : (
-                notifications.map((n) => (
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex bg-slate-100 p-0.5 rounded-lg text-[10px] font-bold">
+                <button
+                  type="button"
+                  onClick={() => setNotifFilter('all')}
+                  className={`px-2.5 py-1 rounded-md transition-colors ${
+                    notifFilter === 'all' ? 'bg-white text-[#0F1B2D] shadow-xs' : 'text-slate-500'
+                  }`}
+                >
+                  {language === 'hi' ? `सभी (${notifications.length})` : `All (${notifications.length})`}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setNotifFilter('unread')}
+                  className={`px-2.5 py-1 rounded-md transition-colors ${
+                    notifFilter === 'unread' ? 'bg-white text-[#F4511E] shadow-xs' : 'text-slate-500'
+                  }`}
+                >
+                  {language === 'hi' ? `अपठित (${unreadNotifsCount})` : `Unread (${unreadNotifsCount})`}
+                </button>
+              </div>
+              {notifications.some((n) => n.isRead) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNotifications((prev) => prev.filter((item) => !item.isRead));
+                    toast(language === 'hi' ? 'पढ़े हुए अलर्ट हटाए गए।' : 'Cleared read alerts.');
+                  }}
+                  className="text-[10px] font-bold text-slate-500 hover:text-red-600 transition-colors"
+                >
+                  {language === 'hi' ? 'पढ़े हुए हटाएँ' : 'Clear Read'}
+                </button>
+              )}
+            </div>
+
+            <div className="space-y-3.5 overflow-y-auto max-h-[68vh] pr-1">
+              {(() => {
+                const visibleNotifs = notifFilter === 'unread' ? notifications.filter((n) => !n.isRead) : notifications;
+                if (visibleNotifs.length === 0) {
+                  return (
+                    <p className="text-xs text-slate-400 text-center py-8">
+                      {notifFilter === 'unread'
+                        ? language === 'hi' ? 'कोई अपठित अलर्ट नहीं है।' : 'No unread alerts.'
+                        : language === 'hi' ? 'कोई सक्रिय सूचना नहीं है।' : 'No notifications active.'}
+                    </p>
+                  );
+                }
+                return visibleNotifs.map((n) => (
                   <div
                     key={n.id}
                     onClick={() => {
@@ -561,12 +624,13 @@ export default function App() {
                       </span>
                     )}
                   </div>
-                ))
-              )}
+                ));
+              })()}
             </div>
           </div>
 
           <button
+            type="button"
             onClick={() => {
               setNotifications((prev) => prev.map((item) => ({ ...item, isRead: true })));
               setShowNotificationCenter(false);
@@ -576,6 +640,7 @@ export default function App() {
           >
             {language === 'hi' ? 'सभी को पढ़ा हुआ चिह्नित करें' : 'Mark All Read'}
           </button>
+        </div>
         </div>
       )}
 

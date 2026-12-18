@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import toast from 'react-hot-toast';
 import {
   Printer,
@@ -101,6 +101,14 @@ export default function OfficialReceiptModal({ complaint, onClose, language = 'e
   const isHi = language === 'hi';
   const [qrImgFailed, setQrImgFailed] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
   const category = CATEGORIES.find((c) => c.id === complaint.categoryId);
   const department = DEPARTMENTS.find((d) => d.id === complaint.departmentId);
   const ward = WARDS.find((w) => w.id === complaint.wardId);
@@ -130,7 +138,13 @@ export default function OfficialReceiptModal({ complaint, onClose, language = 'e
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={isHi ? 'आधिकारिक शिकायत पावती पर्ची' : 'Official Grievance Acknowledgment Slip'}
+      onClick={onClose}
+      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto"
+    >
       {/* PRINT-OPTIMIZED STYLES */}
       <style>{`
         @media print {
@@ -158,7 +172,10 @@ export default function OfficialReceiptModal({ complaint, onClose, language = 'e
         }
       `}</style>
 
-      <div className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full border border-slate-200 overflow-hidden my-6">
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full border border-slate-200 overflow-hidden my-6"
+      >
         {/* MODAL CONTROL HEADER */}
         <div className="no-print bg-[#0F1B2D] text-white px-5 py-3 flex items-center justify-between">
           <div className="flex items-center gap-2">

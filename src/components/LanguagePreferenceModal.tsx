@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Globe, Check, ArrowRight, Sparkles, X, ShieldCheck } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { Globe, Check, ArrowRight, X, ShieldCheck } from 'lucide-react';
 
 interface LanguagePreferenceModalProps {
   currentLanguage: 'en' | 'hi';
@@ -13,6 +13,14 @@ export default function LanguagePreferenceModal({
   onClose,
 }: LanguagePreferenceModalProps) {
   const [selected, setSelected] = useState<'en' | 'hi'>(currentLanguage);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
 
   const options: Array<{
     id: 'en' | 'hi';
@@ -46,8 +54,17 @@ export default function LanguagePreferenceModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto animate-in fade-in duration-200">
-      <div className="bg-white rounded-3xl shadow-2xl max-w-lg w-full border border-slate-200 overflow-hidden my-6">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="lang-modal-title"
+      onClick={onClose}
+      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto animate-in fade-in duration-200"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="bg-white rounded-3xl shadow-2xl max-w-lg w-full border border-slate-200 overflow-hidden my-6"
+      >
         {/* TOP ACCENT HEADER */}
         <div className="bg-gradient-to-r from-[#0F1B2D] via-[#1E293B] to-[#0F1B2D] text-white p-6 relative">
           <button
@@ -66,7 +83,7 @@ export default function LanguagePreferenceModal({
               <span className="text-[10px] font-mono uppercase tracking-widest text-amber-300 font-bold block">
                 SAMADHAN SETU • समाधान सेतु
               </span>
-              <h2 className="text-lg sm:text-xl font-extrabold text-white">
+              <h2 id="lang-modal-title" className="text-lg sm:text-xl font-extrabold text-white">
                 अपनी पसंदीदा भाषा चुनें / Select Language
               </h2>
             </div>
@@ -81,10 +98,12 @@ export default function LanguagePreferenceModal({
           {options.map((opt) => {
             const isSelected = selected === opt.id;
             return (
-              <div
+              <button
                 key={opt.id}
+                type="button"
+                aria-pressed={isSelected}
                 onClick={() => setSelected(opt.id)}
-                className={`p-4 rounded-2xl border-2 transition-all cursor-pointer flex items-center justify-between gap-3 ${
+                className={`w-full text-left p-4 rounded-2xl border-2 transition-all cursor-pointer flex items-center justify-between gap-3 ${
                   isSelected
                     ? 'bg-white border-[#F4511E] shadow-md shadow-orange-500/10 scale-[1.01]'
                     : 'bg-white/80 border-slate-200 hover:border-slate-300 hover:bg-white'
@@ -93,7 +112,7 @@ export default function LanguagePreferenceModal({
                 <div className="flex items-center gap-3.5">
                   <span className="text-3xl select-none">{opt.flag}</span>
                   <div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 flex-wrap">
                       <h3 className="text-base font-extrabold text-[#0F1B2D]">
                         {opt.name}
                       </h3>
@@ -127,7 +146,7 @@ export default function LanguagePreferenceModal({
                 >
                   {isSelected && <Check className="w-3.5 h-3.5 stroke-[3]" />}
                 </div>
-              </div>
+              </button>
             );
           })}
         </div>
