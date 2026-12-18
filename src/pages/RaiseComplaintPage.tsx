@@ -23,6 +23,7 @@ import {
   Loader2,
   AlertTriangle,
   RotateCcw,
+  Copy,
 } from 'lucide-react';
 
 const DRAFT_STORAGE_KEY = 'samadhan_setu_complaint_draft_v1';
@@ -1192,14 +1193,16 @@ export default function RaiseComplaintPage({
                 </div>
                 <div className="flex flex-col gap-1.5">
                   <label className="font-bold text-[#0F1B2D] uppercase tracking-wider">
-                    {isHi ? 'पिनकोड *' : 'Pincode *'}
+                    {isHi ? 'पिनकोड (6 अंक) *' : 'Pincode (6 digits) *'}
                   </label>
                   <input
                     type="text"
+                    inputMode="numeric"
+                    maxLength={6}
                     value={pincode}
-                    onChange={(e) => setPincode(e.target.value)}
+                    onChange={(e) => setPincode(e.target.value.replace(/\D/g, '').slice(0, 6))}
                     placeholder="110075"
-                    className="w-full px-3 py-2.5 bg-slate-50 border border-[#E5E7EB] rounded-lg text-xs focus:outline-none focus:border-[#F4511E] text-[#0F172A]"
+                    className="w-full px-3 py-2.5 bg-slate-50 border border-[#E5E7EB] rounded-lg text-xs font-mono focus:outline-none focus:border-[#F4511E] text-[#0F172A]"
                     required
                   />
                 </div>
@@ -1242,8 +1245,15 @@ export default function RaiseComplaintPage({
             </button>
             <button
               onClick={() => {
-                if (wardId && address.trim() && pincode.trim()) setCurrentStep(4);
-                else toast(isHi ? 'आगे बढ़ने के लिए कृपया वार्ड, पता और पिनकोड दर्ज करें!' : 'Please specify the ward, address and pincode to proceed!');
+                if (!wardId || !address.trim()) {
+                  toast.error(isHi ? 'आगे बढ़ने के लिए कृपया वार्ड और पता दर्ज करें!' : 'Please specify the ward and street address to proceed!');
+                  return;
+                }
+                if (!/^\d{6}$/.test(pincode.trim())) {
+                  toast.error(isHi ? 'कृपया वैध 6-अंकीय पिनकोड दर्ज करें (जैसे 110075)।' : 'Please enter a valid 6-digit Indian pincode (e.g. 110075).');
+                  return;
+                }
+                setCurrentStep(4);
               }}
               className="flex items-center gap-1.5 bg-[#F4511E] hover:bg-[#FF6A2A] text-white px-5 py-2.5 rounded-lg text-xs font-bold uppercase tracking-wider transition-colors"
             >
@@ -1529,9 +1539,14 @@ export default function RaiseComplaintPage({
           <div className="divide-y divide-slate-100 space-y-4">
             {/* Category & Title */}
             <div className="space-y-1 pb-4">
-              <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">
-                {isHi ? 'शिकायत विवरण' : 'COMPLAINT PROFILE'}
-              </p>
+              <div className="flex items-center justify-between">
+                <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">
+                  {isHi ? 'शिकायत विवरण' : 'COMPLAINT PROFILE'}
+                </p>
+                <button type="button" onClick={() => setCurrentStep(2)} className="text-[10px] font-bold text-[#F4511E] hover:underline">
+                  {isHi ? 'संपादित करें' : 'Edit'}
+                </button>
+              </div>
               <h3 className="text-base font-extrabold text-[#0F172A]">{title}</h3>
               <p className="text-[#64748B]">
                 {isHi ? 'श्रेणी:' : 'Category:'}{' '}
@@ -1553,10 +1568,15 @@ export default function RaiseComplaintPage({
 
             {/* Location */}
             <div className="py-4 space-y-2">
-              <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">
-                {isHi ? 'स्थान' : 'LOCATION'}
-              </p>
-              <p className="text-[#0F172A] font-bold">📍 {address}, Dwarka, Delhi - {pincode}</p>
+              <div className="flex items-center justify-between">
+                <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">
+                  {isHi ? 'स्थान' : 'LOCATION'}
+                </p>
+                <button type="button" onClick={() => setCurrentStep(3)} className="text-[10px] font-bold text-[#F4511E] hover:underline">
+                  {isHi ? 'संपादित करें' : 'Edit'}
+                </button>
+              </div>
+              <p className="text-[#0F172A] font-bold">📍 {address}, {city || 'Dwarka, Delhi'} - {pincode}</p>
               <p className="text-[10px] text-[#64748B]">
                 {isHi ? 'वार्ड:' : 'Ward No:'}{' '}
                 <strong className="text-[#0F1B2D] uppercase">
@@ -1568,9 +1588,14 @@ export default function RaiseComplaintPage({
 
             {/* Contact details */}
             <div className="py-4 space-y-1">
-              <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">
-                {isHi ? 'शिकायतकर्ता विवरण (सत्यापित)' : 'REPORTER DETAILS (VERIFIED)'}
-              </p>
+              <div className="flex items-center justify-between">
+                <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">
+                  {isHi ? 'शिकायतकर्ता विवरण (सत्यापित)' : 'REPORTER DETAILS (VERIFIED)'}
+                </p>
+                <button type="button" onClick={() => setCurrentStep(5)} className="text-[10px] font-bold text-[#F4511E] hover:underline">
+                  {isHi ? 'संपादित करें' : 'Edit'}
+                </button>
+              </div>
               <p className="font-bold text-[#0F172A]">{citizenName}</p>
               <p className="text-slate-500">
                 {isHi ? `फ़ोन: ${citizenPhone} · ईमेल: ${citizenEmail}` : `Phone: ${citizenPhone} · Email: ${citizenEmail}`}
@@ -1580,9 +1605,14 @@ export default function RaiseComplaintPage({
             {/* Files */}
             {evidenceFiles.length > 0 && (
               <div className="py-4 space-y-1">
-                <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">
-                  {isHi ? 'संलग्न साक्ष्य' : 'ATTACHED EVIDENCE'}
-                </p>
+                <div className="flex items-center justify-between">
+                  <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">
+                    {isHi ? 'संलग्न साक्ष्य' : 'ATTACHED EVIDENCE'}
+                  </p>
+                  <button type="button" onClick={() => setCurrentStep(4)} className="text-[10px] font-bold text-[#F4511E] hover:underline">
+                    {isHi ? 'बदलें' : 'Edit'}
+                  </button>
+                </div>
                 <p className="font-medium text-slate-600">
                   {isHi
                     ? `${evidenceFiles.length} फ़ाइलें अपलोड के लिए तैयार हैं।`
@@ -1638,7 +1668,22 @@ export default function RaiseComplaintPage({
             </div>
             <div className="space-y-1.5">
               <p className="text-[#64748B]">{isHi ? 'शिकायत ट्रैकिंग आईडी:' : 'Complaint Tracking ID:'}</p>
-              <p className="text-sm font-extrabold text-[#0F172A] font-mono tracking-widest">{successComplaintId}</p>
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-sm font-extrabold text-[#0F172A] font-mono tracking-widest">{successComplaintId}</p>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard?.writeText(successComplaintId);
+                      toast.success(isHi ? '✓ ट्रैकिंग आईडी कॉपी हो गई!' : '✓ Tracking ID copied!');
+                    } catch {}
+                  }}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 bg-white border border-slate-200 hover:bg-slate-100 rounded-md text-[10px] font-bold text-[#0F1B2D]"
+                >
+                  <Copy className="w-3 h-3 text-[#F4511E]" />
+                  <span>{isHi ? 'कॉपी' : 'Copy'}</span>
+                </button>
+              </div>
             </div>
             <div className="space-y-1 pt-1 text-[11px] text-[#475569]">
               <p>
@@ -1681,12 +1726,30 @@ export default function RaiseComplaintPage({
             </button>
           </div>
           
-          <button
-            onClick={() => setPage('home')}
-            className="text-[#F4511E] font-bold hover:underline block mx-auto text-[10px] uppercase tracking-wider pt-2"
-          >
-            {isHi ? 'मुख्य पृष्ठ पर वापस जाएँ' : 'Back to Home Page'}
-          </button>
+          <div className="flex items-center justify-center gap-5 pt-2">
+            <button
+              type="button"
+              onClick={() => {
+                setSuccessComplaintId(null);
+                setSubmittedComplaint(null);
+                setEvidenceFiles([]);
+                setOtpSent(false);
+                setOtpVerified(false);
+                setOtpCode('');
+                handleClearDraft();
+              }}
+              className="text-slate-600 font-bold hover:underline text-[10px] uppercase tracking-wider"
+            >
+              {isHi ? '+ नई शिकायत दर्ज करें' : '+ File Another Complaint'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setPage('home')}
+              className="text-[#F4511E] font-bold hover:underline text-[10px] uppercase tracking-wider"
+            >
+              {isHi ? 'मुख्य पृष्ठ पर वापस जाएँ' : 'Back to Home Page'}
+            </button>
+          </div>
         </div>
       )}
 
