@@ -147,11 +147,29 @@ export default function InteractiveMap({
   const [hotspots, setHotspots] = useState<MapMarker[]>(fallbackMarkers);
   const [isLocating, setIsLocating] = useState(false);
   const [viewMode, setViewMode] = useState<'standard' | 'heatmap'>('standard');
+  const [priorityFilter, setPriorityFilter] = useState<'ALL' | 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW'>('ALL');
   const [clickPin, setClickPin] = useState<{ lat: number; lng: number }>(
     selectedCoords && selectedCoords.lat && selectedCoords.lng
       ? { lat: selectedCoords.lat, lng: selectedCoords.lng }
       : { lat: 28.5823, lng: 77.05 },
   );
+
+  // Recenter map when an admin highlights a specific ward
+  useEffect(() => {
+    if (!highlightWardId) return;
+    const wardCenter = WARD_CENTERS.find((w) => w.id === highlightWardId);
+    if (wardCenter) {
+      setClickPin({ lat: wardCenter.lat, lng: wardCenter.lng });
+    }
+  }, [highlightWardId]);
+
+  const visibleHotspots = useMemo(() => {
+    return hotspots.filter((m) => {
+      if (priorityFilter !== 'ALL' && m.priority !== priorityFilter) return false;
+      if (!interactive && highlightWardId && m.wardId !== highlightWardId) return false;
+      return true;
+    });
+  }, [hotspots, priorityFilter, interactive, highlightWardId]);
 
   // Sync hotspots when language updates
   useEffect(() => {
@@ -363,7 +381,7 @@ export default function InteractiveMap({
         <MapClickHandler enabled={interactive} onPick={(lt, lg) => void emitPickedLocation(lt, lg)} />
 
         {/* Hotspot Markers & Optional Heatmap Circles */}
-        {hotspots.map((m) => (
+        {visibleHotspots.map((m) => (
           <React.Fragment key={m.id}>
             {viewMode === 'heatmap' && (
               <Circle
@@ -443,6 +461,39 @@ export default function InteractiveMap({
             <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0" />
             <span>{isHi ? 'सामान्य (<5 समस्याएँ)' : 'Normal (<5 issues)'}</span>
           </div>
+        </div>
+      )}
+
+      {/* Priority Filter Overlay Strip (Non-interactive / Analytics Map) */}
+      {!interactive && (
+        <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between gap-2 flex-wrap z-[500] pointer-events-none">
+          <div className="bg-white/95 backdrop-blur-xs p-1 rounded-xl border border-[#E5E7EB] shadow-sm flex items-center gap-1 flex-wrap pointer-events-auto text-[10px] font-bold">
+            {(
+              [
+                { id: 'ALL', label: isHi ? 'सभी' : 'All' },
+                { id: 'CRITICAL', label: isHi ? 'अति आवश्यक' : 'Critical' },
+                { id: 'HIGH', label: isHi ? 'उच्च' : 'High' },
+                { id: 'MEDIUM', label: isHi ? 'मध्यम' : 'Medium' },
+                { id: 'LOW', label: isHi ? 'कम' : 'Low' },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setPriorityFilter(opt.id)}
+                className={`px-2 py-0.5 rounded-lg transition-colors ${
+                  priorityFilter === opt.id
+                    ? 'bg-[#0F1B2D] text-white'
+                    : 'text-slate-600 hover:bg-slate-100'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+          <span className="bg-white/95 backdrop-blur-xs px-2.5 py-1 rounded-lg border border-[#E5E7EB] shadow-sm text-[10px] font-mono font-bold text-[#0F1B2D] pointer-events-auto">
+            {isHi ? `${visibleHotspots.length} सक्रिय बिंदु` : `${visibleHotspots.length} active pins`}
+          </span>
         </div>
       )}
 
