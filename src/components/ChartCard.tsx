@@ -1,4 +1,4 @@
-import React, { useId } from 'react';
+import React, { useId, useState } from 'react';
 
 interface ChartCardProps {
   title: string;
@@ -11,6 +11,8 @@ export default function ChartCard({ title, type, data, language = 'en' }: ChartC
   const isHi = language === 'hi';
   const totalValue = data.reduce((sum, item) => sum + item.value, 0);
   const gradId = useId().replace(/:/g, '');
+  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+  const hoveredItem = hoveredIdx !== null ? data[hoveredIdx] : null;
 
   const linePoints = (() => {
     if (data.length === 0) return [];
@@ -31,9 +33,16 @@ export default function ChartCard({ title, type, data, language = 'en' }: ChartC
 
   return (
     <div className="bg-white border border-[#E5E7EB] rounded-xl p-5 shadow-xs select-none">
-      <h3 className="text-xs font-extrabold uppercase tracking-widest text-[#0F1B2D] mb-4">
-        {title}
-      </h3>
+      <div className="flex items-center justify-between gap-2 mb-4">
+        <h3 className="text-xs font-extrabold uppercase tracking-widest text-[#0F1B2D]">
+          {title}
+        </h3>
+        {hoveredItem && (
+          <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-orange-50 text-[#F4511E] border border-orange-100 truncate max-w-[140px]">
+            {hoveredItem.label}: {hoveredItem.value}
+          </span>
+        )}
+      </div>
 
       {type === 'line' && (
         <div className="h-48 w-full flex flex-col justify-between">
@@ -44,7 +53,13 @@ export default function ChartCard({ title, type, data, language = 'en' }: ChartC
                 {isHi ? 'प्रवृत्ति डेटा उपलब्ध नहीं है' : 'No trend data available'}
               </div>
             ) : (
-              <svg className="w-full h-full overflow-visible" viewBox="0 0 300 100" preserveAspectRatio="none">
+              <svg
+                role="img"
+                aria-label={`${title} (${totalValue})`}
+                className="w-full h-full overflow-visible"
+                viewBox="0 0 300 100"
+                preserveAspectRatio="none"
+              >
                 <line x1="0" y1="20" x2="300" y2="20" stroke="#F1F5F9" strokeWidth="0.5" />
                 <line x1="0" y1="50" x2="300" y2="50" stroke="#F1F5F9" strokeWidth="0.5" />
                 <line x1="0" y1="80" x2="300" y2="80" stroke="#F1F5F9" strokeWidth="0.5" />
@@ -71,10 +86,13 @@ export default function ChartCard({ title, type, data, language = 'en' }: ChartC
                     key={idx}
                     cx={pt.x}
                     cy={pt.y}
-                    r="3.2"
+                    r={hoveredIdx === idx ? '4.8' : '3.2'}
                     fill={idx === linePoints.length - 1 ? '#16A34A' : '#F4511E'}
                     stroke="#FFFFFF"
                     strokeWidth="1"
+                    className="cursor-pointer transition-all"
+                    onMouseEnter={() => setHoveredIdx(idx)}
+                    onMouseLeave={() => setHoveredIdx(null)}
                   >
                     <title>{`${pt.label}: ${pt.value}`}</title>
                   </circle>
@@ -131,7 +149,12 @@ export default function ChartCard({ title, type, data, language = 'en' }: ChartC
         <div className="grid grid-cols-2 gap-4 items-center h-44">
           {/* Left: Beautiful vector SVG Donut */}
           <div className="relative flex justify-center items-center">
-            <svg className="w-28 h-28 transform -rotate-90" viewBox="0 0 36 36">
+            <svg
+              role="img"
+              aria-label={`${title} (${totalValue})`}
+              className="w-28 h-28 transform -rotate-90"
+              viewBox="0 0 36 36"
+            >
               {/* Backing circle */}
               <circle cx="18" cy="18" r="15.915" fill="none" stroke="#F1F5F9" strokeWidth="3" />
 
@@ -152,10 +175,13 @@ export default function ChartCard({ title, type, data, language = 'en' }: ChartC
                       r="15.915"
                       fill="none"
                       stroke={item.color || '#F4511E'}
-                      strokeWidth="3.2"
+                      strokeWidth={hoveredIdx === idx ? '4.2' : '3.2'}
                       strokeDasharray={strokeDasharray}
                       strokeDashoffset={strokeDashoffset}
-                      className="transition-all duration-500"
+                      opacity={hoveredIdx !== null && hoveredIdx !== idx ? 0.45 : 1}
+                      onMouseEnter={() => setHoveredIdx(idx)}
+                      onMouseLeave={() => setHoveredIdx(null)}
+                      className="transition-all duration-300 cursor-pointer"
                     />
                   );
                 });
@@ -163,12 +189,12 @@ export default function ChartCard({ title, type, data, language = 'en' }: ChartC
             </svg>
 
             {/* Inner absolute content */}
-            <div className="absolute flex flex-col items-center justify-center">
+            <div className="absolute flex flex-col items-center justify-center pointer-events-none text-center px-1">
               <span className="text-lg font-extrabold text-[#0F172A] font-mono tabular-nums leading-none">
-                {totalValue}
+                {hoveredItem ? hoveredItem.value : totalValue}
               </span>
-              <span className="text-[9px] font-semibold text-[#64748B] uppercase tracking-wider mt-0.5">
-                {isHi ? 'कुल' : 'Total'}
+              <span className="text-[9px] font-semibold text-[#64748B] uppercase tracking-wider mt-0.5 max-w-[64px] truncate">
+                {hoveredItem ? hoveredItem.label : isHi ? 'कुल' : 'Total'}
               </span>
             </div>
           </div>
@@ -178,7 +204,14 @@ export default function ChartCard({ title, type, data, language = 'en' }: ChartC
             {data.map((item, idx) => {
               const percent = totalValue > 0 ? Math.round((item.value / totalValue) * 100) : 0;
               return (
-                <div key={idx} className="flex items-center justify-between text-[11px]">
+                <div
+                  key={idx}
+                  onMouseEnter={() => setHoveredIdx(idx)}
+                  onMouseLeave={() => setHoveredIdx(null)}
+                  className={`flex items-center justify-between text-[11px] px-1.5 py-0.5 rounded cursor-pointer transition-colors ${
+                    hoveredIdx === idx ? 'bg-slate-100 font-bold' : ''
+                  }`}
+                >
                   <div className="flex items-center gap-1.5 truncate">
                     <span
                       className="w-2 h-2 rounded-full shrink-0"
