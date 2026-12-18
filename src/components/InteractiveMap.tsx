@@ -2,7 +2,8 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { MapContainer, TileLayer, Marker, Popup, Circle, useMap, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { MapPin, Crosshair, Loader2, Flame, Layers } from 'lucide-react';
+import toast from 'react-hot-toast';
+import { MapPin, Crosshair, Loader2, Flame, Layers, RotateCcw } from 'lucide-react';
 import { tWard } from '../i18n/translations';
 
 interface MapMarker {
@@ -235,7 +236,7 @@ export default function InteractiveMap({
 
   const handleMapLiveGps = () => {
     if (!navigator.geolocation) {
-      alert(isHi ? 'आपका ब्राउज़र जियोलोकेशन का समर्थन नहीं करता।' : 'Geolocation is not supported by your browser.');
+      toast.error(isHi ? 'आपका ब्राउज़र जियोलोकेशन का समर्थन नहीं करता।' : 'Geolocation is not supported by your browser.');
       return;
     }
 
@@ -246,10 +247,11 @@ export default function InteractiveMap({
         const lat = Number(pos.coords.latitude.toFixed(5));
         const lng = Number(pos.coords.longitude.toFixed(5));
         await emitPickedLocation(lat, lng);
+        toast.success(isHi ? '📍 लाइव GPS पिन अपडेट हो गया!' : '📍 Live GPS pin updated!');
       },
       (err) => {
         setIsLocating(false);
-        alert(
+        toast.error(
           isHi
             ? `लोकेशन त्रुटि: ${err.message}। कृपया लोकेशन अनुमति चालू करें।`
             : `Location access error: ${err.message}. Please enable location permissions.`,
@@ -257,6 +259,13 @@ export default function InteractiveMap({
       },
       { enableHighAccuracy: true, timeout: 8000 },
     );
+  };
+
+  const handleResetCenter = () => {
+    setClickPin({ lat: 28.5823, lng: 77.05 });
+    if (interactive && onSelectLocation) {
+      void emitPickedLocation(28.5823, 77.05);
+    }
   };
 
   const selectedIcon = useMemo(() => createPinIcon('#F4511E', true), []);
@@ -304,25 +313,36 @@ export default function InteractiveMap({
           </div>
 
           {interactive && (
-            <button
-              type="button"
-              onClick={handleMapLiveGps}
-              disabled={isLocating}
-              className="bg-[#0F1B2D] hover:bg-slate-800 text-white px-3 py-1.5 rounded-lg shadow-xs text-xs font-bold pointer-events-auto flex items-center gap-1.5 transition-all"
-              title={isHi ? 'डिवाइस GPS से लाइव स्थान प्राप्त करें' : 'Fetch live location using device GPS'}
-            >
-              {isLocating ? (
-                <>
-                  <Loader2 className="w-3.5 h-3.5 animate-spin text-[#F4511E]" />
-                  <span className="text-[11px]">{isHi ? 'खोज रहे हैं...' : 'Locating...'}</span>
-                </>
-              ) : (
-                <>
-                  <Crosshair className="w-3.5 h-3.5 text-[#F4511E]" />
-                  <span className="text-[11px]">{isHi ? 'मेरा GPS लें' : 'Fetch My GPS'}</span>
-                </>
-              )}
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={handleResetCenter}
+                className="bg-white/95 hover:bg-slate-50 text-slate-700 p-1.5 rounded-lg border border-[#E5E7EB] shadow-xs pointer-events-auto transition-all"
+                title={isHi ? 'द्वारका केंद्र पर रीसेट करें' : 'Reset map to Dwarka center'}
+                aria-label={isHi ? 'द्वारका केंद्र पर रीसेट करें' : 'Reset map center'}
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={handleMapLiveGps}
+                disabled={isLocating}
+                className="bg-[#0F1B2D] hover:bg-slate-800 text-white px-3 py-1.5 rounded-lg shadow-xs text-xs font-bold pointer-events-auto flex items-center gap-1.5 transition-all"
+                title={isHi ? 'डिवाइस GPS से लाइव स्थान प्राप्त करें' : 'Fetch live location using device GPS'}
+              >
+                {isLocating ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-[#F4511E]" />
+                    <span className="text-[11px]">{isHi ? 'खोज रहे हैं...' : 'Locating...'}</span>
+                  </>
+                ) : (
+                  <>
+                    <Crosshair className="w-3.5 h-3.5 text-[#F4511E]" />
+                    <span className="text-[11px]">{isHi ? 'मेरा GPS लें' : 'Fetch My GPS'}</span>
+                  </>
+                )}
+              </button>
+            </>
           )}
         </div>
       </div>
@@ -377,13 +397,24 @@ export default function InteractiveMap({
           </React.Fragment>
         ))}
 
-        {/* Active Dropped Pin */}
+        {/* Active Draggable Dropped Pin */}
         {interactive && (
-          <Marker position={[clickPin.lat, clickPin.lng]} icon={selectedIcon}>
+          <Marker
+            position={[clickPin.lat, clickPin.lng]}
+            icon={selectedIcon}
+            draggable={true}
+            eventHandlers={{
+              dragend: (event) => {
+                const marker = event.target as L.Marker;
+                const pos = marker.getLatLng();
+                void emitPickedLocation(Number(pos.lat.toFixed(5)), Number(pos.lng.toFixed(5)));
+              },
+            }}
+          >
             <Popup>
               <div className="text-xs font-sans">
                 <p className="font-bold text-[#0F1B2D]">
-                  {isHi ? 'चयनित शिकायत स्थान' : 'Selected Grievance Pin'}
+                  {isHi ? 'चयनित शिकायत स्थान (खींचकर समायोजित करें)' : 'Selected Grievance Pin (Drag to adjust)'}
                 </p>
                 <p className="font-mono text-[10px] text-slate-600">
                   {clickPin.lat.toFixed(5)}, {clickPin.lng.toFixed(5)}
