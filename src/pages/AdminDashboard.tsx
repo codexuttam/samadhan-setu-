@@ -633,48 +633,94 @@ export default function AdminDashboard({
       {/* OVERVIEW SECTION (CHARTS & COUNTERS) */}
       {activeTab === 'overview' && (
         <div className="space-y-8">
-          {/* Metrics Row */}
+          {/* Metrics Row (Click any KPI card to drill directly into the filtered directory) */}
           <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
             
             {/* Metric 1 */}
-            <div className="bg-white border border-[#E5E7EB] rounded-xl p-5 shadow-xs flex flex-col justify-between">
-              <span className="text-[10px] font-extrabold text-[#64748B] uppercase tracking-wider">
-                {isHi ? 'कुल दर्ज' : 'Total Filed'}
+            <button
+              type="button"
+              onClick={() => {
+                setFilterStatus('');
+                setFilterPriority('');
+                setFilterSlaOverdueOnly(false);
+                setActiveTab('complaints');
+              }}
+              className="text-left bg-white border border-[#E5E7EB] hover:border-[#0F1B2D] rounded-xl p-5 shadow-xs flex flex-col justify-between transition-all group cursor-pointer"
+            >
+              <span className="text-[10px] font-extrabold text-[#64748B] uppercase tracking-wider flex items-center justify-between">
+                <span>{isHi ? 'कुल दर्ज' : 'Total Filed'}</span>
+                <span className="opacity-0 group-hover:opacity-100 text-[#F4511E] transition-opacity">→</span>
               </span>
               <p className="text-2xl font-extrabold font-mono text-[#0F1B2D] mt-2">{totalComplaints}</p>
-            </div>
+            </button>
 
             {/* Metric 2 */}
-            <div className="bg-white border border-[#E5E7EB] rounded-xl p-5 shadow-xs flex flex-col justify-between">
-              <span className="text-[10px] font-extrabold text-[#64748B] uppercase tracking-wider">
-                {isHi ? 'नियुक्ति लंबित' : 'Pending Assignment'}
+            <button
+              type="button"
+              onClick={() => {
+                setFilterStatus('Submitted');
+                setFilterSlaOverdueOnly(false);
+                setActiveTab('complaints');
+              }}
+              className="text-left bg-white border border-[#E5E7EB] hover:border-amber-400 rounded-xl p-5 shadow-xs flex flex-col justify-between transition-all group cursor-pointer"
+            >
+              <span className="text-[10px] font-extrabold text-[#64748B] uppercase tracking-wider flex items-center justify-between">
+                <span>{isHi ? 'नियुक्ति लंबित' : 'Pending Assignment'}</span>
+                <span className="opacity-0 group-hover:opacity-100 text-amber-600 transition-opacity">→</span>
               </span>
               <p className="text-2xl font-extrabold font-mono text-amber-500 mt-2">{pendingCount}</p>
-            </div>
+            </button>
 
             {/* Metric 3 */}
-            <div className="bg-white border border-[#E5E7EB] rounded-xl p-5 shadow-xs flex flex-col justify-between">
-              <span className="text-[10px] font-extrabold text-[#64748B] uppercase tracking-wider">
-                {isHi ? 'जांच/कार्य प्रगति पर' : 'In Investigation'}
+            <button
+              type="button"
+              onClick={() => {
+                setFilterStatus('In Progress');
+                setFilterSlaOverdueOnly(false);
+                setActiveTab('complaints');
+              }}
+              className="text-left bg-white border border-[#E5E7EB] hover:border-blue-400 rounded-xl p-5 shadow-xs flex flex-col justify-between transition-all group cursor-pointer"
+            >
+              <span className="text-[10px] font-extrabold text-[#64748B] uppercase tracking-wider flex items-center justify-between">
+                <span>{isHi ? 'जांच/कार्य प्रगति पर' : 'In Investigation'}</span>
+                <span className="opacity-0 group-hover:opacity-100 text-blue-600 transition-opacity">→</span>
               </span>
               <p className="text-2xl font-extrabold font-mono text-blue-500 mt-2">{inProgressCount}</p>
-            </div>
+            </button>
 
             {/* Metric 4 */}
-            <div className="bg-white border border-[#E5E7EB] rounded-xl p-5 shadow-xs flex flex-col justify-between">
-              <span className="text-[10px] font-extrabold text-[#64748B] uppercase tracking-wider">
-                {isHi ? 'हल किए गए मामले' : 'Resolved Cases'}
+            <button
+              type="button"
+              onClick={() => {
+                setFilterStatus('Resolved');
+                setFilterSlaOverdueOnly(false);
+                setActiveTab('complaints');
+              }}
+              className="text-left bg-white border border-[#E5E7EB] hover:border-emerald-400 rounded-xl p-5 shadow-xs flex flex-col justify-between transition-all group cursor-pointer"
+            >
+              <span className="text-[10px] font-extrabold text-[#64748B] uppercase tracking-wider flex items-center justify-between">
+                <span>{isHi ? 'हल किए गए मामले' : 'Resolved Cases'}</span>
+                <span className="opacity-0 group-hover:opacity-100 text-emerald-600 transition-opacity">→</span>
               </span>
               <p className="text-2xl font-extrabold font-mono text-emerald-500 mt-2">{resolvedCount}</p>
-            </div>
+            </button>
 
             {/* Metric 5: SLA Breaches */}
-            <div className="bg-red-50 border border-red-200 rounded-xl p-5 shadow-xs flex flex-col justify-between">
-              <span className="text-[10px] font-extrabold text-red-700 uppercase tracking-wider">
-                {isHi ? 'SLA समय-सीमा उल्लंघन' : 'SLA Overdue/Breached'}
+            <button
+              type="button"
+              onClick={() => {
+                setFilterStatus('');
+                setFilterSlaOverdueOnly(true);
+                setActiveTab('complaints');
+              }}
+              className="text-left bg-red-50 border border-red-200 hover:border-red-500 rounded-xl p-5 shadow-xs flex flex-col justify-between transition-all group cursor-pointer"
+            >
+              <span className="text-[10px] font-extrabold text-red-700 uppercase tracking-wider flex items-center justify-between">
+                <span>{isHi ? 'SLA समय-सीमा उल्लंघन' : 'SLA Overdue/Breached'}</span>
+                <span className="opacity-0 group-hover:opacity-100 text-red-700 transition-opacity">→</span>
               </span>
               <p className="text-2xl font-extrabold font-mono text-red-600 mt-2">{slaBreachedCount}</p>
-            </div>
+            </button>
 
           </div>
 
