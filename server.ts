@@ -9,6 +9,7 @@ import { z } from 'zod';
 
 import { config } from './server/config';
 import { errorHandler, parse } from './server/lib/errors';
+import { attachRequestId, apiNotFoundHandler } from './server/lib/requestId';
 import { logger } from './server/lib/logger';
 import { prisma } from './server/lib/prisma';
 import { sseHandler, closeSseClients } from './server/lib/sse';
@@ -29,6 +30,7 @@ import { processWebhookEvents } from './server/modules/whatsapp/webhook.service'
 
 const app = express();
 app.set('trust proxy', config.TRUST_PROXY);
+app.use(attachRequestId);
 
 // Security Headers & Middlewares
 app.use(
@@ -68,7 +70,12 @@ app.use(
 
 // Health & Readiness Probes (unthrottled)
 app.get('/healthz', (_req, res) => {
-  res.status(200).json({ status: 'ok', uptimeSeconds: Math.round(process.uptime()) });
+  res.status(200).json({
+    status: 'ok',
+    service: 'samadhan-setu',
+    uptimeSeconds: Math.round(process.uptime()),
+    timestamp: new Date().toISOString(),
+  });
 });
 
 app.get('/readyz', async (_req, res) => {
@@ -299,7 +306,8 @@ if (!config.isProd) {
   });
 }
 
-// Global Express Error Handler
+// Unmatched /api/* JSON 404 Handler & Global Express Error Handler
+app.use('/api', apiNotFoundHandler);
 app.use(errorHandler);
 
 // Vite / Production Static File Server
