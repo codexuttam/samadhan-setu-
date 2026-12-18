@@ -15,6 +15,7 @@ import {
   FileEdit,
   Building2,
   AlertTriangle,
+  Search,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { tPriority } from '../i18n/translations';
@@ -33,6 +34,7 @@ interface ChatMessage {
   content: string;
   timestamp: string;
   prefill?: ConciergePrefill;
+  trackRef?: string;
   suggestions?: string[];
 }
 
@@ -40,6 +42,7 @@ interface CivicConciergeChatProps {
   isOpen?: boolean;
   onToggle?: (open: boolean) => void;
   onPrefillGrievance?: (prefill: ConciergePrefill) => void;
+  onTrackComplaint?: (reference: string) => void;
   currentLanguage?: 'en' | 'hi';
 }
 
@@ -47,6 +50,7 @@ export default function CivicConciergeChat({
   isOpen: controlledIsOpen,
   onToggle,
   onPrefillGrievance,
+  onTrackComplaint,
   currentLanguage = 'en',
 }: CivicConciergeChatProps) {
   const [internalIsOpen, setInternalIsOpen] = useState(false);
@@ -112,6 +116,26 @@ export default function CivicConciergeChat({
       messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
     }
   }, [messages, isOpen]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+        toggleOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen]);
+
+  useEffect(() => {
+    return () => {
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+    };
+  }, []);
 
   // Voice dictate via /api/transcribe
   const handleStartRecording = async () => {
@@ -198,6 +222,25 @@ export default function CivicConciergeChat({
 
     setMessages((prev) => [...prev, userMessage]);
     setInput('');
+
+    // Fast-path: detect Samadhan Setu complaint reference IDs for instant 1-click tracking
+    const refMatch = userMessage.content.match(/\b(SS-?\d{4}-?\d{4,8})\b/i);
+    if (refMatch && onTrackComplaint) {
+      const detectedRef = refMatch[1].toUpperCase();
+      const quickTrackMsg: ChatMessage = {
+        id: `ast_track_${Date.now()}`,
+        role: 'assistant',
+        content: isHi
+          ? `मुझे आपकी शिकायत संदर्भ संख्या ${detectedRef} मिल गई है। नीचे दिए बटन पर क्लिक करके आप इसकी लाइव स्थिति, SLA टाइमर और अधिकारी विवरण देख सकते हैं।`
+          : `I detected grievance reference ${detectedRef}. Click below to jump directly to its live status timeline, SLA countdown, and officer updates.`,
+        timestamp: new Date().toISOString(),
+        trackRef: detectedRef,
+      };
+      setMessages((prev) => [...prev, quickTrackMsg]);
+      if (speechEnabled) speakText(quickTrackMsg.content);
+      return;
+    }
+
     setLoading(true);
 
     try {
@@ -281,7 +324,12 @@ export default function CivicConciergeChat({
 
       {/* CHAT PANEL MODAL / DRAWER */}
       {isOpen && (
-        <div className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-50 w-[calc(100vw-2rem)] sm:w-[420px] max-h-[640px] h-[85vh] bg-white rounded-2xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden animate-in fade-in slide-in-from-bottom-6 duration-200">
+        <div
+          role="dialog"
+          aria-modal="false"
+          aria-label={isHi ? 'समाधान सहायक AI चैट' : 'Samadhan Sahayak AI Concierge'}
+          className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-50 w-[calc(100vw-2rem)] sm:w-[420px] max-h-[640px] h-[85vh] bg-white rounded-2xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden animate-in fade-in slide-in-from-bottom-6 duration-200"
+        >
           {/* HEADER */}
           <div className="bg-[#0F1B2D] text-white px-4 py-3.5 flex items-center justify-between border-b border-white/10">
             <div className="flex items-center gap-3">
@@ -379,6 +427,30 @@ export default function CivicConciergeChat({
                   }`}
                 >
                   <p className="whitespace-pre-wrap">{msg.content}</p>
+
+                  {/* INSTANT TRACKING CARD */}
+                  {msg.trackRef && onTrackComplaint && (
+                    <div className="mt-3 p-3 bg-emerald-50 rounded-xl border border-emerald-200 space-y-2">
+                      <div className="flex items-center justify-between text-[10px]">
+                        <span className="font-bold text-emerald-800 uppercase tracking-wider flex items-center gap-1">
+                          <Search className="w-3 h-3" />
+                          {isHi ? 'त्वरित ट्रैकिंग तैयार' : 'Instant Tracking Ready'}
+                        </span>
+                        <span className="font-mono font-extrabold text-[#0F1B2D]">{msg.trackRef}</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onTrackComplaint(msg.trackRef!);
+                          toggleOpen(false);
+                        }}
+                        className="w-full py-2 px-3 bg-[#0F1B2D] hover:bg-slate-800 text-white rounded-lg text-[11px] font-bold flex items-center justify-center gap-1.5 transition-colors"
+                      >
+                        <span>{isHi ? `${msg.trackRef} अभी ट्रैक करें` : `Track ${msg.trackRef} Live`}</span>
+                        <ArrowRight className="w-3.5 h-3.5 text-[#FF6A2A]" />
+                      </button>
+                    </div>
+                  )}
 
                   {/* PREFILL ACTION CARD */}
                   {msg.prefill && (

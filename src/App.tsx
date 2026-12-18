@@ -758,6 +758,9 @@ export default function App() {
           setConciergePrefill(prefill);
           navigateTo('raise');
         }}
+        onTrackComplaint={(reference) => {
+          handleSelectTracked(reference);
+        }}
         currentLanguage={language}
       />
 
