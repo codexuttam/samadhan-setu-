@@ -3,7 +3,7 @@
  * Never logs: OTPs, passwords, tokens, cookies, full phone numbers.
  */
 const SENSITIVE_KEYS = /(otp|code|password|passwd|secret|token|cookie|authorization|phone|session|csrf)/i;
-const PHONE_RE = /(\+?\d[\d\s-]{6,}\d)/g;
+const TICKET_OR_PHONE_RE = /\b(SS-?\d{4}-?\d{4,8})\b|(\+?\d[\d\s-]{6,}\d)/gi;
 const TOKEN_PATH_RE = /\/(secure|verify|review|activate|files)\/[^/?\s]+/gi;
 
 export function maskPhone(e164?: string | null) {
@@ -17,7 +17,13 @@ export function maskPhone(e164?: string | null) {
 export function redactString(s: string) {
   return s
     .replace(TOKEN_PATH_RE, '/$1/[redacted]')
-    .replace(PHONE_RE, (m) => (m.replace(/\D/g, '').length >= 8 ? maskPhone(m) : m));
+    .replace(TICKET_OR_PHONE_RE, (match, ticketRef, phoneCandidate) => {
+      if (ticketRef) return ticketRef;
+      if (phoneCandidate && phoneCandidate.replace(/\D/g, '').length >= 8) {
+        return maskPhone(phoneCandidate);
+      }
+      return match;
+    });
 }
 
 function redact(value: unknown, depth = 0): unknown {

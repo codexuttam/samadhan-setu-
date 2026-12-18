@@ -7,6 +7,7 @@ import { passwordPolicy } from '../modules/authority/auth.service';
 import { isDbConnectivityError, createDbWorkerGuard } from '../lib/dbGuard';
 import { haversineMeters, evaluateGeofence } from '../lib/geo';
 import { errorHandler } from '../lib/errors';
+import { redactString } from '../lib/logger';
 
 function makeUser(overrides: Partial<AuthUser> = {}): AuthUser {
   return {
@@ -259,8 +260,18 @@ async function runTests() {
   assert.ok(!String(capturedBody?.error?.message).includes('sensitive'));
   console.log('✓ Test 10 Passed: errorHandler maps DB outages to 503 and redacts internal 500 errors.\n');
 
+  // 11. Structured logger redaction preserves public ticket IDs while masking phones & secret URLs
+  console.log('Test 11: Logger redaction preserves ticket refs & masks PII...');
+  const logSample = redactString('Ticket SS-2026-004921 and SS2025012343 for +91 98765 43210 at /verify/secret-tok-123');
+  assert.ok(logSample.includes('SS-2026-004921'), `Expected SS-2026-004921 preserved, got: ${logSample}`);
+  assert.ok(logSample.includes('SS2025012343'), `Expected SS2025012343 preserved, got: ${logSample}`);
+  assert.ok(!logSample.includes('98765'), `Expected phone masked, got: ${logSample}`);
+  assert.ok(logSample.includes('+91 ******3210'), `Expected masked phone suffix, got: ${logSample}`);
+  assert.ok(logSample.includes('/verify/[redacted]'), `Expected token path redacted, got: ${logSample}`);
+  console.log('✓ Test 11 Passed: Logger preserves public ticket references while redacting PII.\n');
+
   console.log('====================================================');
-  console.log('CORE HARDENING SUMMARY: 10/10 TESTS PASSED CLEANLY.');
+  console.log('CORE HARDENING SUMMARY: 11/11 TESTS PASSED CLEANLY.');
   console.log('====================================================');
 }
 
