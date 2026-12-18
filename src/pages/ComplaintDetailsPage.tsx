@@ -60,49 +60,79 @@ export default function ComplaintDetailsPage({
   const [showReceiptModal, setShowReceiptModal] = useState(false);
   const [remoteLoading, setRemoteLoading] = useState(false);
 
-  const complaint = complaints.find((c) => c.id === complaintId);
+  const normalizedId = complaintId.trim().toUpperCase();
+  const complaint = complaints.find((c) => c.id.toUpperCase() === normalizedId);
+
+  // Clean up any active speech synthesis when leaving the page
+  useEffect(() => {
+    return () => {
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+    };
+  }, []);
 
   // Live remote lookup from PostgreSQL backend if not present in memory
   useEffect(() => {
-    if (!complaint && complaintId) {
+    if (!complaint && normalizedId) {
+      let cancelled = false;
       setRemoteLoading(true);
-      fetch(`/api/public/track/ref/${encodeURIComponent(complaintId)}`)
+      fetch(`/api/public/track/ref/${encodeURIComponent(normalizedId)}`)
         .then((res) => (res.ok ? res.json() : null))
         .then((data) => {
-          if (data?.ticket) {
-            const t = data.ticket;
-            const mapped: Complaint = {
-              id: t.publicReference || t.id,
-              citizenId: 'cit_remote',
-              citizenName: 'Citizen (Verified)',
-              citizenPhone: '+91 98765 43210',
-              citizenEmail: '',
-              categoryId: 'roads_potholes',
-              subcategory: t.subcategory || 'General',
-              departmentId: 'dept_pwd',
-              wardId: 'ward_12',
-              title: t.title,
-              description: t.description,
-              priority: (t.priority?.toLowerCase() as any) || 'medium',
-              latitude: 28.5823,
-              longitude: 77.0500,
-              address: t.address || 'Delhi Area',
-              city: 'Delhi',
-              pincode: '110075',
-              status: t.status === 'IN_PROGRESS' ? 'In Progress' : t.status === 'RESOLVED' ? 'Resolved' : 'Submitted',
-              createdAt: t.createdAt || new Date().toISOString(),
-              updatedAt: t.updatedAt || new Date().toISOString(),
-              slaDeadline: new Date(Date.now() + 48 * 3600000).toISOString(),
-              slaBreached: false,
-              evidenceUrls: t.attachments?.map((a: any) => a.url) || [],
-            };
-            onUpdateComplaint(mapped);
-          }
+          if (cancelled || !data?.ticket) return;
+          const t = data.ticket;
+          const statusMap: Record<string, Complaint['status']> = {
+            SUBMITTED: 'Submitted',
+            ASSIGNED: 'Assigned',
+            ACCEPTED: 'In Progress',
+            INSPECTION: 'In Progress',
+            IN_PROGRESS: 'In Progress',
+            REOPENED: 'In Progress',
+            ESCALATED: 'Escalated',
+            WORK_COMPLETED: 'Resolved',
+            AWAITING_CITIZEN_VERIFICATION: 'Resolved',
+            RESOLVED: 'Resolved',
+            CLOSED: 'Closed',
+          };
+          const mapped: Complaint = {
+            id: t.publicReference || t.id,
+            citizenId: 'cit_remote',
+            citizenName: isHi ? 'सत्यापित नागरिक' : 'Citizen (Verified)',
+            citizenPhone: '+91 ••••••',
+            citizenEmail: '',
+            categoryId: t.category?.code || 'roads_potholes',
+            subcategory: t.subcategory || t.category?.name || 'General',
+            departmentId: 'dept_roads',
+            wardId: 'ward_12',
+            title: t.title,
+            description: t.description,
+            priority: (['low', 'medium', 'high', 'critical'].includes(String(t.priority || '').toLowerCase())
+              ? String(t.priority).toLowerCase()
+              : 'medium') as Complaint['priority'],
+            latitude: typeof t.latitude === 'number' ? t.latitude : 28.5823,
+            longitude: typeof t.longitude === 'number' ? t.longitude : 77.05,
+            address: t.address || t.area || 'Delhi Area',
+            city: t.city || 'Delhi',
+            pincode: t.pincode || '110075',
+            status: statusMap[String(t.status || '').toUpperCase()] || 'Submitted',
+            createdAt: t.createdAt || new Date().toISOString(),
+            updatedAt: t.updatedAt || new Date().toISOString(),
+            slaDeadline: t.slaDeadline || new Date(Date.now() + 48 * 3600000).toISOString(),
+            slaBreached: Boolean(t.slaBreached),
+            evidenceUrls: Array.isArray(t.attachments) ? t.attachments.map((a: any) => a.url).filter(Boolean) : [],
+          };
+          onUpdateComplaint(mapped);
         })
         .catch(() => {})
-        .finally(() => setRemoteLoading(false));
+        .finally(() => {
+          if (!cancelled) setRemoteLoading(false);
+        });
+      return () => {
+        cancelled = true;
+      };
     }
-  }, [complaint, complaintId]);
+  }, [complaint, normalizedId]);
 
   const handleSpeakStatus = () => {
     if (!complaint) return;
@@ -135,9 +165,9 @@ export default function ComplaintDetailsPage({
     toast.success(isHi ? '🔊 शिकायत की स्थिति सुनाई जा रही है!' : '🔊 Playing audio grievance status readout!');
   };
 
-  const relevantUpdates = updates.filter((u) => u.complaintId === complaintId).sort(
-    (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
-  );
+  const relevantUpdates = updates
+    .filter((u) => u.complaintId.toUpperCase() === normalizedId)
+    .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
 
   useEffect(() => {
     setLookupInput(complaintId || '');

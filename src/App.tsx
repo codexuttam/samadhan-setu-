@@ -329,7 +329,9 @@ export default function App() {
 
   const handleUpdateComplaint = (updatedComplaint: Complaint) => {
     setComplaints((prev) =>
-      prev.map((c) => (c.id === updatedComplaint.id ? updatedComplaint : c))
+      prev.some((c) => c.id === updatedComplaint.id)
+        ? prev.map((c) => (c.id === updatedComplaint.id ? updatedComplaint : c))
+        : [updatedComplaint, ...prev]
     );
   };
 
