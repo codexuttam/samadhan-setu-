@@ -8,7 +8,9 @@ import { isDbConnectivityError, createDbWorkerGuard } from '../lib/dbGuard';
 import { haversineMeters, evaluateGeofence } from '../lib/geo';
 import { errorHandler } from '../lib/errors';
 import { redactString } from '../lib/logger';
+import { attachRequestId, apiNotFoundHandler } from '../lib/requestId';
 import { supportInquirySchema, DEFAULT_PUBLIC_SLA_RULES } from '../routes/public.routes';
+import { broadcastPreviewQuerySchema } from '../routes/authority.routes';
 
 function makeUser(overrides: Partial<AuthUser> = {}): AuthUser {
   return {
@@ -293,8 +295,78 @@ async function runTests() {
   );
   console.log('✓ Test 12 Passed: Support inquiry schema and Citizen Charter SLA defaults validated.\n');
 
+  // 13. Request ID correlation middleware sanitizes untrusted headers & preserves safe IDs
+  console.log('Test 13: X-Request-Id correlation middleware...');
+  const echoedHeaders: Record<string, string> = {};
+  const mockReqSafe = { headers: { 'x-request-id': 'req_abc-123.45' } } as any;
+  const mockResSafe = {
+    setHeader(k: string, v: string) {
+      echoedHeaders[k] = v;
+    },
+  } as any;
+  let nextCalled = false;
+  attachRequestId(mockReqSafe, mockResSafe, () => {
+    nextCalled = true;
+  });
+  assert.equal(nextCalled, true);
+  assert.equal(mockReqSafe.requestId, 'req_abc-123.45');
+  assert.equal(echoedHeaders['X-Request-Id'], 'req_abc-123.45');
+
+  const unsafeHeaders: Record<string, string> = {};
+  const mockReqUnsafe = { headers: { 'x-request-id': 'bad<script>header\r\n' } } as any;
+  attachRequestId(
+    mockReqUnsafe,
+    {
+      setHeader(k: string, v: string) {
+        unsafeHeaders[k] = v;
+      },
+    } as any,
+    () => {},
+  );
+  assert.notEqual(mockReqUnsafe.requestId, 'bad<script>header\r\n');
+  assert.match(unsafeHeaders['X-Request-Id'], /^[0-9a-f-]{36}$/i);
+  console.log('✓ Test 13 Passed: X-Request-Id echoes safe IDs and replaces unsafe headers with UUIDs.\n');
+
+  // 14. Unmatched /api/* JSON 404 handler
+  console.log('Test 14: Unmatched /api/* 404 JSON handler...');
+  let notFoundStatus = 0;
+  let notFoundBody: any = null;
+  apiNotFoundHandler(
+    { method: 'GET', originalUrl: '/api/nonexistent', path: '/nonexistent', requestId: 'req-404' } as any,
+    {
+      status(code: number) {
+        notFoundStatus = code;
+        return this;
+      },
+      json(body: unknown) {
+        notFoundBody = body;
+        return this;
+      },
+    } as any,
+  );
+  assert.equal(notFoundStatus, 404);
+  assert.equal(notFoundBody?.error?.code, 'NOT_FOUND');
+  assert.equal(notFoundBody?.error?.requestId, 'req-404');
+  console.log('✓ Test 14 Passed: Unknown /api routes return structured 404 JSON with requestId.\n');
+
+  // 15. Authority broadcast preview query UUID & boolean validation
+  console.log('Test 15: Broadcast preview query UUID validation...');
+  assert.equal(broadcastPreviewQuerySchema.safeParse({ wardId: 'not-a-uuid' }).success, false);
+  const validPreview = broadcastPreviewQuerySchema.safeParse({
+    wardId: '550e8400-e29b-41d4-a716-446655440000',
+    zoneId: '',
+    includeResolved: 'true',
+  });
+  assert.equal(validPreview.success, true);
+  if (validPreview.success) {
+    assert.equal(validPreview.data.wardId, '550e8400-e29b-41d4-a716-446655440000');
+    assert.equal(validPreview.data.zoneId, undefined);
+    assert.equal(validPreview.data.includeResolved, true);
+  }
+  console.log('✓ Test 15 Passed: Broadcast preview schema validates UUIDs and coerces includeResolved.\n');
+
   console.log('====================================================');
-  console.log('CORE HARDENING SUMMARY: 12/12 TESTS PASSED CLEANLY.');
+  console.log('CORE HARDENING SUMMARY: 15/15 TESTS PASSED CLEANLY.');
   console.log('====================================================');
 }
 
