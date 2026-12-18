@@ -212,6 +212,15 @@ export default function RaiseComplaintPage({
   const [otpVerificationToken, setOtpVerificationToken] = useState<string>('DEMO_VERIFIED_TOKEN');
   const [isDemoOtpMode, setIsDemoOtpMode] = useState(false);
   const [isOtpBusy, setIsOtpBusy] = useState(false);
+  const [otpCooldown, setOtpCooldown] = useState(0);
+
+  useEffect(() => {
+    if (otpCooldown <= 0) return;
+    const timer = setInterval(() => {
+      setOtpCooldown((prev) => (prev > 1 ? prev - 1 : 0));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [otpCooldown]);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isTriaging, setIsTriaging] = useState(false);
@@ -524,8 +533,13 @@ export default function RaiseComplaintPage({
   };
 
   const handleSendOtp = async () => {
+    if (otpCooldown > 0) return;
     const cleanedPhone = citizenPhone.replace(/\s+/g, '');
-    if (!cleanedPhone) return;
+    const digitsOnly = cleanedPhone.replace(/\D/g, '');
+    if (digitsOnly.length < 10) {
+      setOtpError(isHi ? 'कृपया वैध 10-अंकीय मोबाइल नंबर दर्ज करें।' : 'Please enter a valid 10-digit mobile number.');
+      return;
+    }
     setIsOtpBusy(true);
     setOtpError('');
 
@@ -541,6 +555,7 @@ export default function RaiseComplaintPage({
         setOtpChallengeId(data.challengeId || null);
         setIsDemoOtpMode(false);
         setOtpSent(true);
+        setOtpCooldown(30);
         const devHint = data.devCode
           ? isHi
             ? ` (डेव कोड: ${data.devCode})`
@@ -568,6 +583,7 @@ export default function RaiseComplaintPage({
     setOtpChallengeId(null);
     setIsDemoOtpMode(true);
     setOtpSent(true);
+    setOtpCooldown(30);
     toast(
       isHi
         ? '🔐 डेमो OTP मोड सक्रिय! सत्यापन के लिए कोड "2026" दर्ज करें।'
@@ -1427,7 +1443,7 @@ export default function RaiseComplaintPage({
                 {!otpVerified && (
                   <button
                     type="button"
-                    disabled={isOtpBusy}
+                    disabled={isOtpBusy || otpCooldown > 0}
                     onClick={() => void handleSendOtp()}
                     className="bg-[#0F1B2D] hover:bg-slate-800 disabled:opacity-60 text-white px-4 py-2.5 rounded-lg text-xs font-bold uppercase tracking-wider transition-colors shrink-0"
                   >
@@ -1435,6 +1451,10 @@ export default function RaiseComplaintPage({
                       ? isHi
                         ? 'भेजा जा रहा है...'
                         : 'Sending...'
+                      : otpCooldown > 0
+                      ? isHi
+                        ? `पुनः भेजें (${otpCooldown}s)`
+                        : `Resend (${otpCooldown}s)`
                       : otpSent
                       ? isHi
                         ? 'OTP पुनः भेजें'
@@ -1478,6 +1498,12 @@ export default function RaiseComplaintPage({
                     maxLength={6}
                     value={otpCode}
                     onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ''))}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        void handleVerifyOtp();
+                      }
+                    }}
                     placeholder={isDemoOtpMode ? '2026' : '123456'}
                     className="max-w-[140px] px-3 py-2 bg-white border border-[#E5E7EB] rounded-lg text-center text-xs font-bold font-mono tracking-widest text-[#0F172A]"
                   />
