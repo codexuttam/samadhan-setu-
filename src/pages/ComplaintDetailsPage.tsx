@@ -21,6 +21,11 @@ import {
   Printer,
   Search,
   Share2,
+  Copy,
+  Check,
+  MessageCircle,
+  ZoomIn,
+  X,
 } from 'lucide-react';
 
 interface ComplaintDetailsPageProps {
@@ -59,6 +64,17 @@ export default function ComplaintDetailsPage({
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [showReceiptModal, setShowReceiptModal] = useState(false);
   const [remoteLoading, setRemoteLoading] = useState(false);
+  const [copiedId, setCopiedId] = useState(false);
+  const [lightboxImage, setLightboxImage] = useState<{ url: string; caption: string } | null>(null);
+
+  useEffect(() => {
+    if (!lightboxImage) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setLightboxImage(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [lightboxImage]);
 
   const normalizedId = complaintId.trim().toUpperCase();
   const complaint = complaints.find((c) => c.id.toUpperCase() === normalizedId);
@@ -321,6 +337,25 @@ export default function ComplaintDetailsPage({
     }
   };
 
+  const handleCopyId = async () => {
+    try {
+      await navigator.clipboard?.writeText(complaint.id);
+      setCopiedId(true);
+      toast.success(isHi ? '✓ शिकायत आईडी कॉपी हो गई!' : '✓ Complaint ID copied!');
+      setTimeout(() => setCopiedId(false), 2000);
+    } catch {
+      toast.error(isHi ? 'आईडी कॉपी नहीं हो सकी।' : 'Could not copy ID.');
+    }
+  };
+
+  const handleWhatsAppShare = () => {
+    const shareUrl = `${window.location.origin}/track/${encodeURIComponent(complaint.id)}`;
+    const text = isHi
+      ? `समाधान सेतु शिकायत अपडेट\nआईडी: ${complaint.id}\nविषय: ${complaint.title}\nस्थिति: ${tStatus(complaint.status, 'hi')}\nलाइव ट्रैक करें: ${shareUrl}`
+      : `Samadhan Setu Grievance Update\nID: ${complaint.id}\nIssue: ${complaint.title}\nStatus: ${complaint.status}\nTrack live: ${shareUrl}`;
+    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
+  };
+
   // Add comments / additional info
   const handleAddComment = (e: React.FormEvent) => {
     e.preventDefault();
@@ -410,12 +445,13 @@ export default function ComplaintDetailsPage({
   };
 
   return (
-    <div className="max-w-5xl mx-auto px-4 py-8 space-y-8 select-none text-xs">
+    <div className="max-w-5xl mx-auto px-4 py-8 space-y-8 text-xs">
       
       {/* Detail header */}
       <div className="flex items-center gap-3">
         <button
           onClick={onBack}
+          aria-label={isHi ? 'वापस जाएँ' : 'Go back'}
           className="p-2.5 rounded-lg border border-[#E5E7EB] hover:bg-slate-50 transition-colors bg-white text-[#0F1B2D]"
         >
           <ArrowLeft className="w-4 h-4" />
@@ -427,6 +463,15 @@ export default function ComplaintDetailsPage({
           <h1 className="text-xl sm:text-2xl font-extrabold text-[#0F1B2D] flex flex-wrap items-center gap-2">
             {isHi ? 'शिकायत प्रोफ़ाइल:' : 'Complaint Profile:'}{' '}
             <span className="font-mono text-[#F4511E] tracking-wider uppercase">{complaint.id}</span>
+            <button
+              type="button"
+              onClick={handleCopyId}
+              className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-1 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 transition-colors"
+              title={isHi ? 'शिकायत आईडी कॉपी करें' : 'Copy Complaint ID'}
+            >
+              {copiedId ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
+              <span>{copiedId ? (isHi ? 'कॉपी हुआ' : 'Copied') : isHi ? 'कॉपी' : 'Copy'}</span>
+            </button>
           </h1>
         </div>
       </div>
@@ -473,6 +518,16 @@ export default function ComplaintDetailsPage({
         >
           <Share2 className="w-3.5 h-3.5 text-[#F4511E]" />
           <span>{isHi ? 'लिंक शेयर करें' : 'Share Link'}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={handleWhatsAppShare}
+          className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all border cursor-pointer bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border-emerald-200 shadow-xs"
+          title={isHi ? 'WhatsApp पर स्थिति साझा करें' : 'Share live status on WhatsApp'}
+        >
+          <MessageCircle className="w-3.5 h-3.5 text-emerald-600" />
+          <span>{isHi ? 'WhatsApp शेयर' : 'WhatsApp Share'}</span>
         </button>
 
         {isActiveSla && (
@@ -581,6 +636,35 @@ export default function ComplaintDetailsPage({
                   </div>
                 </div>
               </div>
+
+              {/* Citizen Uploaded Photo Evidence Gallery */}
+              {complaint.evidenceUrls && complaint.evidenceUrls.length > 0 && (
+                <div className="pt-3 border-t border-slate-100 space-y-2">
+                  <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider block">
+                    {isHi ? `संलग्न फोटो साक्ष्य (${complaint.evidenceUrls.length})` : `Attached Photo Evidence (${complaint.evidenceUrls.length})`}
+                  </span>
+                  <div className="flex flex-wrap gap-2.5">
+                    {complaint.evidenceUrls.map((url, idx) => (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() =>
+                          setLightboxImage({
+                            url,
+                            caption: isHi ? `नागरिक साक्ष्य फोटो #${idx + 1} — ${complaint.id}` : `Citizen Evidence Photo #${idx + 1} — ${complaint.id}`,
+                          })
+                        }
+                        className="group relative w-28 h-20 rounded-xl overflow-hidden border border-slate-200 bg-slate-100 hover:border-[#F4511E] transition-all cursor-pointer"
+                      >
+                        <img src={url} alt={`Evidence ${idx + 1}`} className="w-full h-full object-cover" />
+                        <span className="absolute inset-0 bg-black/0 group-hover:bg-black/40 transition-colors flex items-center justify-center">
+                          <ZoomIn className="w-4 h-4 text-white opacity-0 group-hover:opacity-100 transition-opacity" />
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           </div>
 
@@ -671,28 +755,46 @@ export default function ComplaintDetailsPage({
                 
                 <div className="grid grid-cols-2 gap-2">
                   <div className="space-y-1">
-                    <div className="relative aspect-video rounded-lg overflow-hidden bg-slate-800 border border-slate-700">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setLightboxImage({
+                          url: complaint.evidenceUrls?.[0] || 'https://images.unsplash.com/photo-1515162816999-a0c47dc192f7?w=800&auto=format&fit=crop&q=80',
+                          caption: isHi ? 'पहले (नागरिक रिपोर्ट)' : 'BEFORE (Citizen Report)',
+                        })
+                      }
+                      className="group relative aspect-video w-full rounded-lg overflow-hidden bg-slate-800 border border-slate-700 cursor-pointer block"
+                    >
                       <img 
                         src={complaint.evidenceUrls?.[0] || 'https://images.unsplash.com/photo-1515162816999-a0c47dc192f7?w=400&auto=format&fit=crop&q=60'} 
                         alt="Before Report" 
-                        className="w-full h-full object-cover"
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform"
                       />
                       <span className="absolute bottom-1 left-1 bg-black/70 text-[8px] font-bold px-1.5 py-0.5 rounded text-amber-300">
                         {isHi ? 'पहले (नागरिक)' : 'BEFORE (Citizen)'}
                       </span>
-                    </div>
+                    </button>
                   </div>
                   <div className="space-y-1">
-                    <div className="relative aspect-video rounded-lg overflow-hidden bg-slate-800 border border-emerald-500/50">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setLightboxImage({
+                          url: complaint.resolutionProof?.photoUrl || 'https://images.unsplash.com/photo-1590496793929-36417d3117de?w=800&auto=format&fit=crop&q=80',
+                          caption: isHi ? 'बाद में (अधिकारी समाधान प्रमाण)' : 'AFTER (Officer Resolution Proof)',
+                        })
+                      }
+                      className="group relative aspect-video w-full rounded-lg overflow-hidden bg-slate-800 border border-emerald-500/50 cursor-pointer block"
+                    >
                       <img 
                         src={complaint.resolutionProof?.photoUrl || 'https://images.unsplash.com/photo-1590496793929-36417d3117de?w=400&auto=format&fit=crop&q=60'} 
                         alt="After Work" 
-                        className="w-full h-full object-cover"
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform"
                       />
                       <span className="absolute bottom-1 left-1 bg-emerald-950/90 text-[8px] font-bold px-1.5 py-0.5 rounded text-emerald-300">
                         {isHi ? 'बाद में (अधिकारी)' : 'AFTER (Officer)'}
                       </span>
-                    </div>
+                    </button>
                   </div>
                 </div>
                 {complaint.resolutionProof?.note && (
@@ -881,6 +983,41 @@ export default function ComplaintDetailsPage({
           onClose={() => setShowReceiptModal(false)}
           language={language}
         />
+      )}
+
+      {/* Fullscreen Evidence Photo Lightbox */}
+      {lightboxImage && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={lightboxImage.caption}
+          onClick={() => setLightboxImage(null)}
+          className="fixed inset-0 z-50 bg-black/85 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="relative max-w-3xl w-full bg-slate-950 rounded-2xl overflow-hidden border border-white/15 shadow-2xl"
+          >
+            <div className="flex items-center justify-between px-4 py-3 bg-slate-900/90 border-b border-white/10 text-white">
+              <span className="text-xs font-bold">{lightboxImage.caption}</span>
+              <button
+                type="button"
+                onClick={() => setLightboxImage(null)}
+                aria-label={isHi ? 'बंद करें' : 'Close preview'}
+                className="p-1.5 rounded-lg hover:bg-white/10 text-slate-300 hover:text-white transition-colors"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-2 flex items-center justify-center bg-black">
+              <img
+                src={lightboxImage.url}
+                alt={lightboxImage.caption}
+                className="max-h-[75vh] w-auto object-contain rounded-lg"
+              />
+            </div>
+          </div>
+        </div>
       )}
 
     </div>
