@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import DynamicCarousel from '../components/DynamicCarousel';
 import RealtimeWorkflowShowcase from '../components/RealtimeWorkflowShowcase';
 import { CATEGORIES, Complaint } from '../data/mockData';
+import { tCategoryName, tStatus } from '../i18n/translations';
 import {
   Search,
   ArrowRight,
@@ -212,6 +213,17 @@ export default function HomePage({
     setPage('track');
   };
 
+  const featuredComplaint = complaints[0] || null;
+  const featuredStage = (() => {
+    const s = featuredComplaint?.status;
+    if (s === 'Resolved' || s === 'Closed') return 3;
+    if (s === 'In Progress' || s === 'Escalated') return 2;
+    if (s === 'Assigned') return 1;
+    return 0;
+  })();
+  const featuredCatObj = CATEGORIES.find((c) => c.id === featuredComplaint?.categoryId);
+  const featuredProgressPct = featuredStage === 3 ? '76%' : featuredStage === 2 ? '50%' : featuredStage === 1 ? '25%' : '0%';
+
   return (
     <div className="space-y-10 pb-16 bg-[#F8FAFC]">
       
@@ -379,45 +391,75 @@ export default function HomePage({
               </p>
             </div>
 
-            <form onSubmit={handleTrackSubmit} className="w-full lg:max-w-xl flex gap-2">
-              <div className="relative flex-1">
-                <FileText className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-                <input
-                  type="text"
-                  value={trackIdInput}
-                  onChange={(e) => setTrackIdInput(e.target.value)}
-                  placeholder={content.trackInputPlaceholder}
-                  className="w-full pl-10 pr-4 py-3 bg-slate-50 border border-[#E5E7EB] rounded-lg text-xs font-mono focus:outline-none focus:border-[#F4511E] text-[#0F172A]"
-                />
-              </div>
-              <button
-                type="submit"
-                className="bg-[#F4511E] hover:bg-[#FF6A2A] text-white px-6 py-3 rounded-lg text-xs font-bold uppercase tracking-wider transition-colors shrink-0"
-              >
-                {content.trackBtn}
-              </button>
-            </form>
+            <div className="w-full lg:max-w-xl space-y-2">
+              <form onSubmit={handleTrackSubmit} className="flex gap-2">
+                <div className="relative flex-1">
+                  <FileText className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                  <input
+                    type="text"
+                    value={trackIdInput}
+                    onChange={(e) => setTrackIdInput(e.target.value)}
+                    placeholder={content.trackInputPlaceholder}
+                    className="w-full pl-10 pr-4 py-3 bg-slate-50 border border-[#E5E7EB] rounded-lg text-xs font-mono focus:outline-none focus:border-[#F4511E] text-[#0F172A]"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  className="bg-[#F4511E] hover:bg-[#FF6A2A] text-white px-6 py-3 rounded-lg text-xs font-bold uppercase tracking-wider transition-colors shrink-0"
+                >
+                  {content.trackBtn}
+                </button>
+              </form>
+              {complaints.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
+                  <span className="text-slate-400 font-semibold">
+                    {language === 'hi' ? 'त्वरित जांच:' : 'Quick inspect:'}
+                  </span>
+                  {complaints.slice(0, 3).map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => handleDirectTrack(item.id)}
+                      className="font-mono font-bold text-[#0F1B2D] bg-slate-100 hover:bg-orange-50 hover:text-[#F4511E] px-2 py-0.5 rounded border border-slate-200 transition-colors"
+                    >
+                      {item.id}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
 
-          {/* Exact Recreation of Sample Complaint Layout from Reference Image */}
+          {/* Live Featured Complaint Status Preview Card */}
           <div className="border border-slate-200 rounded-xl bg-[#FFFDFB]/40 p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
             
-            {/* Col 1: Complaint ID (3 cols) */}
+            {/* Col 1: Complaint ID (2 cols) */}
             <div className="lg:col-span-2 space-y-1">
               <span className="text-[10px] text-[#64748B] font-medium block">{content.sampleIdLabel}</span>
-              <p className="font-mono text-sm font-extrabold text-[#0F172A] tracking-wider">SS2025007843</p>
-              <span className="text-[10px] text-slate-400 block">{content.sampleDate}</span>
+              <p className="font-mono text-sm font-extrabold text-[#0F172A] tracking-wider">
+                {featuredComplaint ? featuredComplaint.id : 'SS2025012343'}
+              </p>
+              <span className="text-[10px] text-slate-400 block">
+                {featuredComplaint
+                  ? `${language === 'hi' ? 'दर्ज:' : 'Filed'} ${new Date(featuredComplaint.createdAt).toLocaleDateString(language === 'hi' ? 'hi-IN' : 'en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}`
+                  : content.sampleDate}
+              </span>
             </div>
 
             {/* Col 2: Category (2 cols) */}
             <div className="lg:col-span-2 flex items-center gap-3">
               <div className="p-3 bg-[#FFF3EE] border border-[#FFE7DD] rounded-lg text-[#F4511E]">
-                <TrafficCone className="w-5 h-5 shrink-0" />
+                {getCategoryIcon(featuredCatObj?.icon || 'Road')}
               </div>
-              <div className="space-y-0.5">
-                <h4 className="font-extrabold text-xs text-[#0F1B2D]">{content.sampleCategory}</h4>
-                <p className="text-[10px] text-[#64748B] font-medium flex items-center gap-1">
-                  <MapPin className="w-3 h-3 text-[#F4511E]" /> {content.sampleLoc}
+              <div className="space-y-0.5 min-w-0">
+                <h4 className="font-extrabold text-xs text-[#0F1B2D] truncate">
+                  {featuredComplaint
+                    ? tCategoryName(featuredComplaint.categoryId, language, featuredCatObj?.name || content.sampleCategory)
+                    : content.sampleCategory}
+                </h4>
+                <p className="text-[10px] text-[#64748B] font-medium flex items-center gap-1 truncate">
+                  <MapPin className="w-3 h-3 text-[#F4511E] shrink-0" />
+                  <span className="truncate">{featuredComplaint ? featuredComplaint.address : content.sampleLoc}</span>
                 </p>
               </div>
             </div>
@@ -427,43 +469,54 @@ export default function HomePage({
               <div className="grid grid-cols-4 relative items-center">
                 {/* Horizontal progress connector lines */}
                 <div className="absolute top-2.5 left-[12%] right-[12%] h-0.5 bg-slate-200 -z-1" />
-                <div className="absolute top-2.5 left-[12%] w-[50%] h-0.5 bg-[#16A34A] -z-1" />
+                <div
+                  className="absolute top-2.5 left-[12%] h-0.5 bg-[#16A34A] -z-1 transition-all duration-300"
+                  style={{ width: featuredProgressPct }}
+                />
 
-                {/* Submitted */}
-                <div className="flex flex-col items-center text-center">
-                  <div className="w-5 h-5 rounded-full bg-[#16A34A] text-white flex items-center justify-center text-[10px] font-bold border-2 border-white shadow-xs">
-                    ✓
-                  </div>
-                  <span className="text-[10px] font-bold text-[#0F1B2D] mt-1.5">{content.sampleSubmitted}</span>
-                  <span className="text-[9px] text-slate-400 font-mono">{language === 'hi' ? '12 सितं' : '12 Sep'}</span>
-                </div>
-
-                {/* Assigned */}
-                <div className="flex flex-col items-center text-center">
-                  <div className="w-5 h-5 rounded-full bg-[#16A34A] text-white flex items-center justify-center text-[10px] font-bold border-2 border-white shadow-xs">
-                    ✓
-                  </div>
-                  <span className="text-[10px] font-bold text-[#0F1B2D] mt-1.5">{content.sampleAssigned}</span>
-                  <span className="text-[9px] text-slate-400 font-mono">{language === 'hi' ? '13 सितं' : '13 Sep'}</span>
-                </div>
-
-                {/* In Progress */}
-                <div className="flex flex-col items-center text-center">
-                  <div className="w-5 h-5 rounded-full bg-white border-2 border-[#16A34A] flex items-center justify-center text-[9px] font-bold shadow-xs">
-                    <span className="w-2 h-2 rounded-full bg-[#16A34A]" />
-                  </div>
-                  <span className="text-[10px] font-bold text-[#0F1B2D] mt-1.5">{content.sampleProgress}</span>
-                  <span className="text-[9px] text-slate-400 font-mono">{language === 'hi' ? '14 सितं' : '14 Sep'}</span>
-                </div>
-
-                {/* Resolved */}
-                <div className="flex flex-col items-center text-center opacity-40">
-                  <div className="w-5 h-5 rounded-full bg-slate-200 border-2 border-slate-300 flex items-center justify-center text-[10px] font-bold shadow-xs">
-                    
-                  </div>
-                  <span className="text-[10px] font-bold text-slate-500 mt-1.5">{content.sampleResolved}</span>
-                  <span className="text-[9px] text-slate-400 font-mono">{content.samplePending}</span>
-                </div>
+                {[
+                  { label: content.sampleSubmitted, idx: 0 },
+                  { label: content.sampleAssigned, idx: 1 },
+                  { label: content.sampleProgress, idx: 2 },
+                  { label: content.sampleResolved, idx: 3 },
+                ].map((node) => {
+                  const isDone = featuredStage > node.idx || (node.idx === 3 && featuredStage === 3);
+                  const isCurrent = featuredStage === node.idx && !(node.idx === 3 && featuredStage === 3);
+                  return (
+                    <div
+                      key={node.idx}
+                      className={`flex flex-col items-center text-center ${
+                        !isDone && !isCurrent ? 'opacity-40' : ''
+                      }`}
+                    >
+                      <div
+                        className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold border-2 shadow-xs ${
+                          isDone
+                            ? 'bg-[#16A34A] text-white border-white'
+                            : isCurrent
+                            ? 'bg-white border-[#16A34A]'
+                            : 'bg-slate-200 border-slate-300'
+                        }`}
+                      >
+                        {isDone ? '✓' : isCurrent ? <span className="w-2 h-2 rounded-full bg-[#16A34A]" /> : null}
+                      </div>
+                      <span
+                        className={`text-[10px] font-bold mt-1.5 ${
+                          isDone || isCurrent ? 'text-[#0F1B2D]' : 'text-slate-500'
+                        }`}
+                      >
+                        {node.label}
+                      </span>
+                      <span className="text-[9px] text-slate-400 font-mono">
+                        {isDone
+                          ? language === 'hi' ? 'पूर्ण' : 'Done'
+                          : isCurrent
+                          ? language === 'hi' ? 'सक्रिय' : 'Active'
+                          : content.samplePending}
+                      </span>
+                    </div>
+                  );
+                })}
               </div>
             </div>
 
@@ -471,17 +524,27 @@ export default function HomePage({
             <div className="lg:col-span-2 flex flex-col items-start lg:items-end gap-1 text-left lg:text-right border-t lg:border-t-0 lg:border-l border-slate-100 pt-3 lg:pt-0 lg:pl-4">
               <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 text-[10px] font-bold">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 animate-pulse" />
-                {content.sampleProgress}
+                {featuredComplaint ? tStatus(featuredComplaint.status, language) : content.sampleProgress}
               </div>
               <span className="text-[9px] text-[#64748B]">{content.sampleLastUpdated}</span>
-              <span className="text-[10px] font-extrabold text-[#0F172A]">{content.sampleTime}</span>
+              <span className="text-[10px] font-extrabold text-[#0F172A]">
+                {featuredComplaint
+                  ? new Date(featuredComplaint.updatedAt).toLocaleString(language === 'hi' ? 'hi-IN' : 'en-IN', {
+                      day: 'numeric',
+                      month: 'short',
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })
+                  : content.sampleTime}
+              </span>
             </div>
 
             {/* Col 5: Action Button (1 col) */}
             <div className="lg:col-span-1 text-right">
               <button
-                onClick={() => handleDirectTrack('SS2025012343')}
-                className="w-full lg:w-auto inline-flex items-center justify-center gap-1.5 bg-white border border-[#E5E7EB] hover:bg-slate-50 px-4 py-2 rounded-lg text-xs font-bold text-[#0F172A] shadow-xs transition-colors"
+                type="button"
+                onClick={() => handleDirectTrack(featuredComplaint ? featuredComplaint.id : 'SS2025012343')}
+                className="w-full lg:w-auto inline-flex items-center justify-center gap-1.5 bg-white border border-[#E5E7EB] hover:bg-slate-50 px-4 py-2 rounded-lg text-xs font-bold text-[#0F172A] shadow-xs transition-colors whitespace-nowrap"
               >
                 {content.sampleViewDetails} &rarr;
               </button>
