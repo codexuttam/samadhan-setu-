@@ -323,14 +323,16 @@ publicRouter.post(
 publicRouter.get(
   '/track/ref/:reference',
   asyncHandler(async (req, res) => {
-    const rawRef = req.params.reference.trim().toUpperCase();
+    const rawRef = req.params.reference.replace(/\s+/g, '').trim().toUpperCase();
     const formattedRef = rawRef.includes('-')
       ? rawRef
-      : rawRef.replace(/^(SS)(\d{4})(\d{6})$/, '$1-$2-$3');
+      : rawRef.replace(/^(SS)(\d{4})(\d{4,8})$/, '$1-$2-$3');
+    const compactRef = rawRef.replace(/-/g, '');
 
-    const orClauses: Array<{ publicReference?: string; id?: string }> = [
-      { publicReference: rawRef },
-      { publicReference: formattedRef },
+    const orClauses: Array<{ publicReference?: { equals: string; mode: 'insensitive' }; id?: string }> = [
+      { publicReference: { equals: rawRef, mode: 'insensitive' } },
+      { publicReference: { equals: formattedRef, mode: 'insensitive' } },
+      { publicReference: { equals: compactRef, mode: 'insensitive' } },
     ];
     if (UUID_REGEX.test(rawRef)) {
       orClauses.push({ id: rawRef });
@@ -340,8 +342,8 @@ publicRouter.get(
       const ticket = await prisma.ticket.findFirst({
         where: { OR: orClauses },
         include: {
-          category: { select: { name: true } },
-          department: { select: { name: true } },
+          category: { select: { code: true, name: true } },
+          department: { select: { code: true, name: true } },
           ward: { select: { name: true, number: true } },
           attachments: { orderBy: { createdAt: 'asc' } },
           statusHistory: { orderBy: { createdAt: 'asc' } },
@@ -362,21 +364,34 @@ publicRouter.get(
             }))
           : await presentAttachments(ticket.attachments);
 
+        const isTerminal = ticket.status === 'RESOLVED' || ticket.status === 'CLOSED';
+        const slaBreached = Boolean(
+          !isTerminal && ticket.slaDeadline && new Date(ticket.slaDeadline).getTime() < Date.now(),
+        );
+
         return res.json({
           ticket: {
             id: ticket.publicReference,
             publicReference: ticket.publicReference,
             department: ticket.department.name,
+            departmentCode: ticket.department.code,
             category: ticket.category.name,
+            categoryCode: ticket.category.code,
             subcategory: ticket.subcategory,
             title: ticket.title,
             description: ticket.description,
             address: config.isProd ? ticket.area : ticket.address,
             area: ticket.area,
+            city: ticket.city,
+            pincode: ticket.pincode,
+            latitude: config.isProd ? null : ticket.latitude,
+            longitude: config.isProd ? null : ticket.longitude,
             ward: ticket.ward ? `Ward ${ticket.ward.number} - ${ticket.ward.name}` : null,
             status: ticket.status,
             priority: ticket.priority,
+            escalationLevel: ticket.escalationLevel,
             slaDeadline: ticket.slaDeadline,
+            slaBreached,
             resolutionNote: ticket.resolutionNote,
             completedAt: ticket.completedAt,
             createdAt: ticket.createdAt,

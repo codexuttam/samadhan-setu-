@@ -117,8 +117,8 @@ export default function ComplaintDetailsPage({
             citizenName: isHi ? 'सत्यापित नागरिक' : 'Citizen (Verified)',
             citizenPhone: '+91 ••••••',
             citizenEmail: '',
-            categoryId: t.category?.code || 'roads_potholes',
-            subcategory: t.subcategory || t.category?.name || 'General',
+            categoryId: t.categoryCode || t.category?.code || 'roads_potholes',
+            subcategory: t.subcategory || t.category?.name || t.category || 'General',
             departmentId: 'dept_roads',
             wardId: 'ward_12',
             title: t.title,
@@ -139,6 +139,19 @@ export default function ComplaintDetailsPage({
             evidenceUrls: Array.isArray(t.attachments) ? t.attachments.map((a: any) => a.url).filter(Boolean) : [],
           };
           onUpdateComplaint(mapped);
+          if (Array.isArray(t.timeline)) {
+            t.timeline.forEach((h: any, idx: number) => {
+              onAddUpdateLog({
+                id: `remote_${mapped.id}_${idx}`,
+                complaintId: mapped.id,
+                title: tStatus(h.status || 'Submitted', language),
+                description: h.note || (isHi ? 'स्थिति अपडेट की गई।' : 'Status updated.'),
+                timestamp: h.timestamp || mapped.updatedAt,
+                authorName: h.actor || 'System',
+                authorRole: String(h.actor || '').toLowerCase().includes('citizen') ? 'citizen' : 'system',
+              });
+            });
+          }
         })
         .catch(() => {})
         .finally(() => {
