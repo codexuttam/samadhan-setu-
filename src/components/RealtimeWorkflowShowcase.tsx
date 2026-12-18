@@ -1,11 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
   MapPin,
-  Sparkles,
   Building2,
   Wrench,
   CheckCircle2,
-  Clock,
   ShieldCheck,
   ChevronLeft,
   ChevronRight,
@@ -13,12 +11,8 @@ import {
   Pause,
   ArrowRight,
   Camera,
-  Smartphone,
   Radio,
-  FileCheck2,
   ThumbsUp,
-  Star,
-  Users,
 } from 'lucide-react';
 
 interface RealtimeWorkflowShowcaseProps {
@@ -34,8 +28,9 @@ export default function RealtimeWorkflowShowcase({
 }: RealtimeWorkflowShowcaseProps) {
   const [activeStep, setActiveStep] = useState(0);
   const [isPlaying, setIsPlaying] = useState(true);
+  const [isHoverPaused, setIsHoverPaused] = useState(false);
   const [progress, setProgress] = useState(0);
-  const timerRef = useRef<NodeJS.Timeout | null>(null);
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   // Complete bilingual dictionary
   const t = {
@@ -248,9 +243,9 @@ export default function RealtimeWorkflowShowcase({
   const currentSteps = t.steps;
   const current = currentSteps[activeStep];
 
-  // Auto-play interval
+  // Auto-play interval (automatically pauses on hover for easier reading)
   useEffect(() => {
-    if (!isPlaying) {
+    if (!isPlaying || isHoverPaused) {
       if (timerRef.current) clearInterval(timerRef.current);
       return;
     }
@@ -271,7 +266,7 @@ export default function RealtimeWorkflowShowcase({
     return () => {
       if (timerRef.current) clearInterval(timerRef.current);
     };
-  }, [isPlaying, currentSteps.length, activeStep]);
+  }, [isPlaying, isHoverPaused, currentSteps.length, activeStep]);
 
   const handleStepClick = (index: number) => {
     setActiveStep(index);
@@ -297,7 +292,11 @@ export default function RealtimeWorkflowShowcase({
   ];
 
   return (
-    <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <section
+      className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8"
+      onMouseEnter={() => setIsHoverPaused(true)}
+      onMouseLeave={() => setIsHoverPaused(false)}
+    >
       <div className="bg-white border border-[#E5E7EB] rounded-2xl p-6 sm:p-10 shadow-xs space-y-8 relative overflow-hidden">
         {/* Header Block */}
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 pb-6 border-b border-slate-100">
@@ -351,12 +350,28 @@ export default function RealtimeWorkflowShowcase({
         </div>
 
         {/* 4-Step Interactive Navigation Pills */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+        <div
+          role="tablist"
+          aria-label={language === 'hi' ? 'समाधान चरण चयन' : 'Resolution workflow stages'}
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowRight') {
+              e.preventDefault();
+              handleNext();
+            } else if (e.key === 'ArrowLeft') {
+              e.preventDefault();
+              handlePrev();
+            }
+          }}
+          className="grid grid-cols-2 md:grid-cols-4 gap-3"
+        >
           {currentSteps.map((s, idx) => {
             const isActive = idx === activeStep;
             return (
               <button
                 key={s.id}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
                 onClick={() => handleStepClick(idx)}
                 className={`relative flex flex-col p-4 rounded-xl text-left border transition-all duration-300 group overflow-hidden ${
                   isActive
@@ -365,7 +380,7 @@ export default function RealtimeWorkflowShowcase({
                 }`}
               >
                 {/* Active progress bar top strip */}
-                {isActive && isPlaying && (
+                {isActive && isPlaying && !isHoverPaused && (
                   <div
                     className="absolute top-0 left-0 bottom-0 bg-[#F4511E]/20 transition-all duration-75 pointer-events-none"
                     style={{ width: `${progress}%` }}
@@ -399,7 +414,11 @@ export default function RealtimeWorkflowShowcase({
         </div>
 
         {/* Dynamic Interactive Stage Showcase Canvas */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center bg-slate-50/70 border border-slate-200/80 rounded-2xl p-6 sm:p-8 relative">
+        <div
+          role="tabpanel"
+          aria-live="polite"
+          className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center bg-slate-50/70 border border-slate-200/80 rounded-2xl p-6 sm:p-8 relative"
+        >
           
           {/* Left Column: Context & Explainer */}
           <div className="lg:col-span-6 space-y-5">
