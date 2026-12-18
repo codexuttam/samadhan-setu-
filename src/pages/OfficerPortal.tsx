@@ -732,6 +732,32 @@ export default function OfficerPortal({
                     className="w-full px-3 py-2.5 bg-slate-50 border border-[#E5E7EB] rounded-lg text-xs focus:outline-none focus:border-[#F4511E] text-[#0F172A]"
                     required
                   />
+                  {/* Quick Bilingual Work-Note Templates */}
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    {(isHi
+                      ? [
+                          { label: '🛣️ सड़क पैचिंग पूर्ण', text: 'गड्ढे की सफ़ाई कर हॉट-मिक्स डामर से भराई व समतलीकरण पूरा किया गया। यातायात सुरक्षित है।' },
+                          { label: '💡 स्ट्रीट लाइट बदली गई', text: 'खराब LED लैंप और केबल कनेक्शन बदल दिया गया है। लाइट पूरी तरह चालू व परीक्षित है।' },
+                          { label: '💧 नाली/सीवर सफ़ाई', text: 'अवरुद्ध नाली व सीवर लाइन की जेटिंग मशीन से पूरी सफ़ाई कर जल निकासी सामान्य कर दी गई।' },
+                          { label: '🧹 कचरा निस्तारण पूर्ण', text: 'स्थल से सारा कचरा व मलबा हटाकर स्वच्छता एवं कीटाणुनाशन कार्य पूरा कर दिया गया है।' },
+                        ]
+                      : [
+                          { label: '🛣️ Asphalt Patched', text: 'Pothole cleared, compacted, and patched with hot-mix bitumen asphalt. Road surface leveled and safe for traffic.' },
+                          { label: '💡 LED Replaced', text: 'Replaced faulty LED streetlight fixture and repaired loose feeder connection. Lighting verified operational.' },
+                          { label: '💧 Drain Cleared', text: 'Desilted and cleared blocked stormwater drain / sewer line using jetting unit. Normal flow restored.' },
+                          { label: '🧹 Waste Cleared', text: 'Cleared accumulated garbage dump and sanitized surrounding public area with municipal collection crew.' },
+                        ]
+                    ).map((tpl, idx) => (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => setResolutionNote(tpl.text)}
+                        className="px-2 py-0.5 rounded-full bg-slate-100 hover:bg-orange-50 hover:text-[#F4511E] border border-slate-200 text-[10px] font-bold text-slate-600 transition-colors"
+                      >
+                        {tpl.label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
 
                 {/* Real post-repair photo proof uploader */}
@@ -817,6 +843,27 @@ export default function OfficerPortal({
                       </span>
                     </label>
                   )}
+                </div>
+
+                {/* Pre-Submission Resolution Readiness Checklist */}
+                <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-1.5 text-[11px]">
+                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 block">
+                    {isHi ? 'सबमिशन तैयारी जांचसूची' : 'Resolution Readiness Checklist'}
+                  </span>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
+                    <span className={`flex items-center gap-1 font-bold ${geofenceStatus?.verified ? 'text-emerald-700' : 'text-slate-500'}`}>
+                      <CheckCircle2 className={`w-3.5 h-3.5 shrink-0 ${geofenceStatus?.verified ? 'text-emerald-600' : 'text-slate-300'}`} />
+                      <span>{isHi ? 'GPS सत्यापित' : 'On-Site GPS'}</span>
+                    </span>
+                    <span className={`flex items-center gap-1 font-bold ${resolutionNote.trim().length >= 10 ? 'text-emerald-700' : 'text-slate-500'}`}>
+                      <CheckCircle2 className={`w-3.5 h-3.5 shrink-0 ${resolutionNote.trim().length >= 10 ? 'text-emerald-600' : 'text-slate-300'}`} />
+                      <span>{isHi ? 'कार्य विवरण' : 'Work Notes'}</span>
+                    </span>
+                    <span className={`flex items-center gap-1 font-bold ${proofFile ? 'text-emerald-700' : 'text-slate-500'}`}>
+                      <CheckCircle2 className={`w-3.5 h-3.5 shrink-0 ${proofFile ? 'text-emerald-600' : 'text-slate-300'}`} />
+                      <span>{isHi ? 'फ़ोटो प्रमाण' : 'Proof Photo'}</span>
+                    </span>
+                  </div>
                 </div>
 
                 {/* SLA alert check */}
