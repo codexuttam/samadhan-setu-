@@ -1334,6 +1334,82 @@ export default function AdminDashboard({
                   </label>
                 </div>
 
+                {/* Quick Civic Announcement Templates */}
+                <div className="space-y-1.5">
+                  <span className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider">
+                    {isHi ? 'त्वरित सरकारी टेम्पलेट (1-क्लिक भरें)' : 'Quick Official Templates (1-Click Fill)'}
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {(isHi
+                      ? [
+                          {
+                            label: '💧 जल आपूर्ति बहाली',
+                            category: 'water_drainage',
+                            title: 'जल आपूर्ति बहाली सूचना',
+                            message: 'वार्ड में मुख्य पाइपलाइन की मरम्मत पूरी हो गई है। आज शाम 6:00 बजे तक सामान्य दबाव के साथ पानी की आपूर्ति बहाल हो जाएगी।',
+                          },
+                          {
+                            label: '⚡ बिजली रखरखाव',
+                            category: 'street_lights',
+                            title: 'निर्धारित विद्युत फीडर रखरखाव',
+                            message: 'स्ट्रीट लाइट और फीडर सुधार कार्य के कारण दोपहर 2:00 से 4:00 बजे तक अस्थायी बिजली कटौती रहेगी। असुविधा के लिए खेद है।',
+                          },
+                          {
+                            label: '🚧 सड़क मरम्मत कार्य',
+                            category: 'roads_potholes',
+                            title: 'मुख्य मार्ग डामरीकरण एवं मरम्मत सूचना',
+                            message: 'सड़क के गड्ढों की स्थायी मरम्मत का कार्य शुरू हो गया है। कृपया वैकल्पिक मार्ग का उपयोग करें और यातायात कर्मियों का सहयोग करें।',
+                          },
+                          {
+                            label: '🧹 विशेष स्वच्छता अभियान',
+                            category: 'garbage_sanitation',
+                            title: 'वार्ड विशेष स्वच्छता एवं कचरा उठाव अभियान',
+                            message: 'कल सुबह 7:00 बजे से सभी पॉकेटों में अतिरिक्त स्वच्छता वाहन तैनात रहेंगे। कृपया गीला व सूखा कचरा अलग रखें।',
+                          },
+                        ]
+                      : [
+                          {
+                            label: '💧 Water Restoration',
+                            category: 'water_drainage',
+                            title: 'Water Supply Restoration Update',
+                            message: 'Mainline repair in the ward is complete. Normal water pressure will be fully restored across all pockets by 6:00 PM today.',
+                          },
+                          {
+                            label: '⚡ Power Maintenance',
+                            category: 'street_lights',
+                            title: 'Scheduled Streetlight & Feeder Maintenance',
+                            message: 'Planned electrical feeder and streetlight upgrades will take place from 2:00 PM to 4:00 PM today. Thank you for your patience.',
+                          },
+                          {
+                            label: '🚧 Road Resurfacing',
+                            category: 'roads_potholes',
+                            title: 'Road Patching & Asphalt Paving Advisory',
+                            message: 'Hot-mix pothole repair work is underway on the main arterial road. Please use alternate lanes and allow field crews safe passage.',
+                          },
+                          {
+                            label: '🧹 Sanitation Drive',
+                            category: 'garbage_sanitation',
+                            title: 'Special Ward Sanitation & Waste Collection Drive',
+                            message: 'Additional municipal collection vans will operate from 7:00 AM tomorrow. Please keep wet and dry waste segregated at pickup points.',
+                          },
+                        ]
+                    ).map((tpl, idx) => (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => {
+                          setBroadcastTitle(tpl.title);
+                          setBroadcastMessage(tpl.message);
+                          setBroadcastCategoryId(tpl.category);
+                        }}
+                        className="px-2.5 py-1 rounded-full bg-slate-100 hover:bg-emerald-50 hover:text-emerald-800 border border-slate-200 hover:border-emerald-200 text-[10px] font-bold text-slate-700 transition-colors"
+                      >
+                        {tpl.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
                 {/* Broadcast Title */}
                 <div>
                   <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1.5">
@@ -1482,7 +1558,7 @@ export default function AdminDashboard({
 
                   {/* Message Timestamp */}
                   <div className="flex justify-end items-center gap-1 text-[9px] text-slate-400">
-                    <span>12:45 PM</span>
+                    <span>{new Date().toLocaleTimeString(isHi ? 'hi-IN' : 'en-IN', { hour: '2-digit', minute: '2-digit' })}</span>
                     <span className="text-emerald-400">✓✓</span>
                   </div>
                 </div>
