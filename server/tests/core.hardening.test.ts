@@ -8,6 +8,7 @@ import { isDbConnectivityError, createDbWorkerGuard } from '../lib/dbGuard';
 import { haversineMeters, evaluateGeofence } from '../lib/geo';
 import { errorHandler } from '../lib/errors';
 import { redactString } from '../lib/logger';
+import { supportInquirySchema, DEFAULT_PUBLIC_SLA_RULES } from '../routes/public.routes';
 
 function makeUser(overrides: Partial<AuthUser> = {}): AuthUser {
   return {
@@ -270,8 +271,30 @@ async function runTests() {
   assert.ok(logSample.includes('/verify/[redacted]'), `Expected token path redacted, got: ${logSample}`);
   console.log('✓ Test 11 Passed: Logger preserves public ticket references while redacting PII.\n');
 
+  // 12. Public support inquiry schema & Citizen Charter SLA defaults
+  console.log('Test 12: Support inquiry validation & public SLA defaults...');
+  assert.equal(supportInquirySchema.safeParse({ name: 'A', email: 'bad', message: 'short' }).success, false);
+  const validInquiry = supportInquirySchema.safeParse({
+    name: 'Ramesh Kumar',
+    email: 'ramesh@example.com',
+    message: 'Need assistance checking status of my road repair grievance.',
+    complaintRef: 'SS-2026-004921',
+  });
+  assert.equal(validInquiry.success, true);
+  assert.equal(DEFAULT_PUBLIC_SLA_RULES.length, 4);
+  assert.deepEqual(
+    DEFAULT_PUBLIC_SLA_RULES.map((r) => [r.priority, r.slaHours]),
+    [
+      ['CRITICAL', 6],
+      ['HIGH', 24],
+      ['MEDIUM', 48],
+      ['LOW', 72],
+    ],
+  );
+  console.log('✓ Test 12 Passed: Support inquiry schema and Citizen Charter SLA defaults validated.\n');
+
   console.log('====================================================');
-  console.log('CORE HARDENING SUMMARY: 11/11 TESTS PASSED CLEANLY.');
+  console.log('CORE HARDENING SUMMARY: 12/12 TESTS PASSED CLEANLY.');
   console.log('====================================================');
 }
 
