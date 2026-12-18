@@ -101,17 +101,50 @@ app.use('/api', (req, res, next) => {
   return next();
 });
 
-// Global & AI Rate Limiting
+// Global, Auth, OTP, Support & AI Rate Limiting
 const limiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 200,
+  standardHeaders: true,
+  legacyHeaders: false,
   message: { error: { code: 'TOO_MANY_REQUESTS', message: 'Too many requests from this IP. Please try again later.' } },
 });
 app.use('/api', limiter);
 
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 15,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: { code: 'TOO_MANY_AUTH_ATTEMPTS', message: 'Too many authentication attempts. Please wait 15 minutes and try again.' } },
+});
+app.use('/api/authority/login', authLimiter);
+app.use('/api/authority/mfa/complete', authLimiter);
+app.use('/api/authority/activate', authLimiter);
+
+const otpLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: { code: 'TOO_MANY_OTP_REQUESTS', message: 'Too many OTP requests. Please wait a few minutes before retrying.' } },
+});
+app.use('/api/public/otp/request', otpLimiter);
+
+const supportLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: { code: 'TOO_MANY_REQUESTS', message: 'Too many support inquiries submitted. Please try again shortly.' } },
+});
+app.use('/api/public/support', supportLimiter);
+
 const aiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
   message: { error: { code: 'TOO_MANY_REQUESTS', message: 'AI rate limit exceeded. Please try again later.' } },
 });
 app.use('/api/transcribe', aiLimiter);
