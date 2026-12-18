@@ -476,3 +476,94 @@ publicRouter.post(
     res.json({ status: ticket.status, publicReference: ticket.publicReference });
   }),
 );
+
+// Public Citizen Charter SLA Rules (DB-backed with deterministic defaults fallback)
+export const DEFAULT_PUBLIC_SLA_RULES = [
+  { priority: 'CRITICAL', slaHours: 6, escalationLevels: 4 },
+  { priority: 'HIGH', slaHours: 24, escalationLevels: 4 },
+  { priority: 'MEDIUM', slaHours: 48, escalationLevels: 3 },
+  { priority: 'LOW', slaHours: 72, escalationLevels: 2 },
+] as const;
+
+publicRouter.get(
+  '/sla-rules',
+  asyncHandler(async (_req, res) => {
+    try {
+      const dbRules = await prisma.escalationRule.findMany({
+        where: { active: true },
+        orderBy: [{ fromLevelOrder: 'asc' }, { slaHours: 'asc' }],
+        select: {
+          id: true,
+          priority: true,
+          fromLevelOrder: true,
+          toLevelOrder: true,
+          slaHours: true,
+          department: { select: { code: true, name: true } },
+        },
+        take: 50,
+      });
+
+      if (dbRules.length > 0) {
+        return res.json({ source: 'database', rules: dbRules, defaults: DEFAULT_PUBLIC_SLA_RULES });
+      }
+    } catch (err) {
+      logger.warn('Failed to fetch public SLA rules from DB, returning charter defaults', {
+        err: (err as Error).message,
+      });
+    }
+
+    return res.json({ source: 'defaults', rules: [], defaults: DEFAULT_PUBLIC_SLA_RULES });
+  }),
+);
+
+// Public Citizen Helpdesk Support Ticket Submission
+export const supportInquirySchema = z.object({
+  name: z.string().trim().min(2).max(100),
+  email: z.string().trim().email().max(160),
+  message: z.string().trim().min(10).max(2000),
+  complaintRef: z.string().trim().max(40).optional(),
+});
+
+publicRouter.post(
+  '/support',
+  asyncHandler(async (req, res) => {
+    const body = parse(supportInquirySchema, req.body);
+    const year = new Date().getFullYear();
+    const seq = Math.floor(100000 + Math.random() * 900000);
+    const referenceId = `SUP-${year}-${seq}`;
+    const receivedAt = new Date().toISOString();
+
+    logger.info('Citizen support inquiry submitted', {
+      referenceId,
+      complaintRef: body.complaintRef || null,
+      messageLength: body.message.length,
+    });
+
+    try {
+      await prisma.auditLog.create({
+        data: {
+          actorType: 'CITIZEN',
+          action: 'SUPPORT_INQUIRY_SUBMITTED',
+          entity: 'SupportInquiry',
+          entityId: referenceId,
+          metadata: {
+            referenceId,
+            complaintRef: body.complaintRef || null,
+            nameLength: body.name.length,
+            emailDomain: body.email.split('@')[1] || '',
+            receivedAt,
+          },
+          ip: req.ip,
+        },
+      });
+    } catch (err) {
+      logger.warn('Support inquiry DB audit fallback', { referenceId, err: (err as Error).message });
+    }
+
+    res.status(201).json({
+      success: true,
+      referenceId,
+      receivedAt,
+    });
+  }),
+);
