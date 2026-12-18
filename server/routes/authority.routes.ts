@@ -15,6 +15,18 @@ import { maskPhone } from '../lib/logger';
 const upload = multer({ limits: { fileSize: 50 * 1024 * 1024, files: 5 } });
 export const authorityRouter = Router();
 
+const ticketIdParamSchema = z.object({ id: z.string().uuid('Invalid ticket UUID') });
+
+const optionalUuidQuery = z.preprocess((v) => (v === '' || v === undefined ? undefined : v), z.string().uuid().optional()) as z.ZodType<string | undefined>;
+
+export const broadcastPreviewQuerySchema = z.object({
+  wardId: optionalUuidQuery,
+  zoneId: optionalUuidQuery,
+  departmentId: optionalUuidQuery,
+  categoryId: optionalUuidQuery,
+  includeResolved: z.preprocess((v) => v === 'true' || v === true, z.boolean().default(false)) as z.ZodType<boolean>,
+});
+
 // Auth routes (unauthenticated)
 authorityRouter.post(
   '/login',
@@ -264,9 +276,10 @@ authorityRouter.get(
   '/complaints/:id',
   requirePermission('ticket.view'),
   asyncHandler(async (req, res) => {
+    const { id } = parse(ticketIdParamSchema, req.params);
     const u = req.authUser!;
-    const ticket = await prisma.ticket.findUniqueOrThrow({
-      where: { id: req.params.id },
+    const ticket = await prisma.ticket.findUnique({
+      where: { id },
       include: {
         category: true,
         department: true,
@@ -280,6 +293,7 @@ authorityRouter.get(
         escalations: { orderBy: { createdAt: 'asc' } },
       },
     });
+    if (!ticket) throw Errors.notFound('Ticket');
 
     if (!inScope(u, ticket)) throw Errors.forbidden('Outside scope');
 
@@ -328,6 +342,7 @@ authorityRouter.post(
   '/complaints/:id/transition',
   upload.array('evidence', 5),
   asyncHandler(async (req, res) => {
+    const { id } = parse(ticketIdParamSchema, req.params);
     const files = await validateFiles(req.files as any);
     const { toStatus, publicNote, internalNote, resolutionNote, newAssigneeId, officerLat, officerLng } = parse(
       z.object({
@@ -343,7 +358,7 @@ authorityRouter.post(
     );
 
     const updated = await transitionTicket({
-      ticketId: req.params.id,
+      ticketId: id,
       toStatus: toStatus as any,
       actor: { type: 'AUTHORITY', user: req.authUser },
       publicNote,
@@ -464,6 +479,7 @@ authorityRouter.post(
   '/complaints/:id/escalate',
   requirePermission('ticket.escalate'),
   asyncHandler(async (req, res) => {
+    const { id } = parse(ticketIdParamSchema, req.params);
     const { reason, targetOfficerId } = parse(
       z.object({
         reason: z.string().min(5).max(500),
@@ -473,7 +489,7 @@ authorityRouter.post(
     );
 
     const ticket = await manualEscalateTicket({
-      ticketId: req.params.id,
+      ticketId: id,
       actor: req.authUser!,
       reason,
       targetOfficerId,
@@ -489,17 +505,8 @@ authorityRouter.get(
   '/broadcasts/preview',
   requirePermission('ticket.update_status'),
   asyncHandler(async (req, res) => {
-    const { wardId, zoneId, departmentId, categoryId, includeResolved } = req.query as any;
-    const preview = await previewBroadcastRecipients(
-      {
-        wardId: wardId || undefined,
-        zoneId: zoneId || undefined,
-        departmentId: departmentId || undefined,
-        categoryId: categoryId || undefined,
-        includeResolved: includeResolved === 'true',
-      },
-      req.authUser!,
-    );
+    const filters = parse(broadcastPreviewQuerySchema, req.query);
+    const preview = await previewBroadcastRecipients(filters, req.authUser!);
     res.json(preview);
   }),
 );
