@@ -122,6 +122,23 @@ export default function AdminDashboard({
     },
   ]);
 
+  // Keep initial default SSE feed line synchronized with active language
+  useEffect(() => {
+    setLiveEvents((prev) => {
+      if (prev.length === 1 && (prev[0].time === 'Active' || prev[0].time === 'सक्रिय')) {
+        return [
+          {
+            text: isHi
+              ? 'SLA इंजन वर्कर सक्रिय: दिल्ली के 50 वार्डों की निगरानी जारी'
+              : 'SLA Engine Worker active: Monitoring 50 wards across Delhi',
+            time: isHi ? 'सक्रिय' : 'Active',
+          },
+        ];
+      }
+      return prev;
+    });
+  }, [isHi]);
+
   useEffect(() => {
     let eventSource: EventSource | null = null;
     try {
@@ -194,6 +211,15 @@ export default function AdminDashboard({
   const [assignOfficerId, setAssignOfficerId] = useState('');
   const [overridePriority, setOverridePriority] = useState<'low' | 'medium' | 'high' | 'critical' | ''>('');
   const [internalNote, setInternalNote] = useState('');
+
+  useEffect(() => {
+    if (!selectedAdminId) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSelectedAdminId(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [selectedAdminId]);
 
   // Compute metrics (prefer live authenticated DB counters when populated)
   const localTotalComplaints = complaints.length;
@@ -847,11 +873,46 @@ export default function AdminDashboard({
           {/* Data Table Column (9 columns) */}
           <div className="lg:col-span-9 bg-white border border-[#E5E7EB] rounded-xl overflow-hidden shadow-xs">
             <div className="px-4 py-3 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2 bg-slate-50/50">
-              <span className="text-[11px] font-bold text-slate-600">
-                {isHi
-                  ? `${complaints.length} में से ${filteredComplaints.length} शिकायतें दिखाई जा रही हैं`
-                  : `Showing ${filteredComplaints.length} of ${complaints.length} complaints`}
-              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-[11px] font-bold text-slate-600">
+                  {isHi
+                    ? `${complaints.length} में से ${filteredComplaints.length} शिकायतें`
+                    : `Showing ${filteredComplaints.length} of ${complaints.length}`}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setFilterPriority(filterPriority === 'critical' ? '' : 'critical')}
+                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold border transition-colors ${
+                    filterPriority === 'critical'
+                      ? 'bg-red-600 text-white border-red-600'
+                      : 'bg-white text-red-700 border-red-200 hover:bg-red-50'
+                  }`}
+                >
+                  {isHi ? 'अति आवश्यक' : 'Critical'} ({complaints.filter((c) => c.priority === 'critical').length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFilterStatus(filterStatus === 'Submitted' ? '' : 'Submitted')}
+                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold border transition-colors ${
+                    filterStatus === 'Submitted'
+                      ? 'bg-amber-600 text-white border-amber-600'
+                      : 'bg-white text-amber-800 border-amber-200 hover:bg-amber-50'
+                  }`}
+                >
+                  {isHi ? 'लंबित रूटिंग' : 'Pending'} ({localPendingCount})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFilterSlaOverdueOnly((v) => !v)}
+                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold border transition-colors ${
+                    filterSlaOverdueOnly
+                      ? 'bg-[#0F1B2D] text-white border-[#0F1B2D]'
+                      : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
+                  }`}
+                >
+                  {isHi ? 'SLA उल्लंघन' : 'SLA Overdue'} ({localSlaBreachedCount})
+                </button>
+              </div>
               <button
                 type="button"
                 onClick={handleExportFilteredComplaintsCsv}
@@ -1710,10 +1771,19 @@ export default function AdminDashboard({
         />
       )}
 
-      {/* ADMINISTRATIVE OVERRIDES DIALOG DIALOG OVERLAY */}
+      {/* ADMINISTRATIVE OVERRIDES DIALOG OVERLAY */}
       {selectedAdminId && currentAdminSelectedComplaint && (
-        <div className="fixed inset-0 z-50 bg-[#0F1B2D]/40 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white border border-[#E5E7EB] rounded-2xl w-full max-w-lg p-6 shadow-2xl relative space-y-6">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={isHi ? 'प्रशासनिक नियंत्रण एवं प्रेषण पैनल' : 'Admin Override Dispatch Panel'}
+          onClick={() => setSelectedAdminId(null)}
+          className="fixed inset-0 z-50 bg-[#0F1B2D]/40 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white border border-[#E5E7EB] rounded-2xl w-full max-w-lg p-6 shadow-2xl relative space-y-6"
+          >
             
             {/* Modal header */}
             <div className="flex justify-between items-start border-b border-slate-100 pb-3">
