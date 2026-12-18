@@ -19,6 +19,8 @@ import {
   ShieldAlert,
   Loader2,
   Sparkles,
+  Navigation,
+  Search,
 } from 'lucide-react';
 
 interface OfficerPortalProps {
@@ -48,6 +50,8 @@ export default function OfficerPortal({
   const currentOfficer = OFFICERS.find((o) => o.id === officerId) || OFFICERS[0];
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
   const [liveQueue, setLiveQueue] = useState<Complaint[] | null>(null);
+  const [queueFilter, setQueueFilter] = useState<'all' | 'assigned' | 'in_progress' | 'urgent' | 'resolved'>('all');
+  const [queueSearch, setQueueSearch] = useState('');
 
   // Hydrate scoped officer queue from backend when signed in
   useEffect(() => {
@@ -142,6 +146,14 @@ export default function OfficerPortal({
     });
     setAiCheckResult(null);
   };
+
+  useEffect(() => {
+    return () => {
+      if (proofFile?.previewUrl?.startsWith('blob:')) {
+        URL.revokeObjectURL(proofFile.previewUrl);
+      }
+    };
+  }, [proofFile?.previewUrl]);
 
   const handleAiVerifyProof = async (job: Complaint) => {
     if (!proofFile?.file) return;
@@ -402,6 +414,33 @@ export default function OfficerPortal({
 
   const selectedJobObj = assignedJobs.find((j) => j.id === selectedJobId);
 
+  const filteredJobs = assignedJobs
+    .filter((job) => {
+      const q = queueSearch.trim().toLowerCase();
+      if (
+        q &&
+        !job.id.toLowerCase().includes(q) &&
+        !job.title.toLowerCase().includes(q) &&
+        !job.address.toLowerCase().includes(q)
+      ) {
+        return false;
+      }
+      if (queueFilter === 'assigned') return job.status === 'Assigned' || job.status === 'Submitted';
+      if (queueFilter === 'in_progress') return job.status === 'In Progress' || job.status === 'Escalated';
+      if (queueFilter === 'urgent') {
+        const hrsLeft = (new Date(job.slaDeadline).getTime() - Date.now()) / 3600_000;
+        return job.status !== 'Resolved' && job.status !== 'Closed' && (job.priority === 'critical' || job.status === 'Escalated' || hrsLeft <= 12);
+      }
+      if (queueFilter === 'resolved') return job.status === 'Resolved' || job.status === 'Closed';
+      return true;
+    })
+    .sort((a, b) => {
+      const aDone = a.status === 'Resolved' || a.status === 'Closed' ? 1 : 0;
+      const bDone = b.status === 'Resolved' || b.status === 'Closed' ? 1 : 0;
+      if (aDone !== bDone) return aDone - bDone;
+      return new Date(a.slaDeadline).getTime() - new Date(b.slaDeadline).getTime();
+    });
+
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8 select-none">
       
@@ -450,28 +489,63 @@ export default function OfficerPortal({
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         
-        {/* Left Column: Work Orders List (6 columns) */}
+        {/* Left Column: Work Orders List (7 columns) */}
         <div className="lg:col-span-7 space-y-4">
-          <h2 className="text-base font-extrabold uppercase tracking-widest text-[#0F1B2D] flex items-center gap-2">
-            <Layers className="w-4 h-4 text-[#F4511E]" />
-            {isHi
-              ? `सक्रिय फील्ड कार्य आदेश (${assignedJobs.filter(j => j.status !== 'Closed').length})`
-              : `Active Field Work Orders (${assignedJobs.filter(j => j.status !== 'Closed').length})`}
-          </h2>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <h2 className="text-base font-extrabold uppercase tracking-widest text-[#0F1B2D] flex items-center gap-2">
+              <Layers className="w-4 h-4 text-[#F4511E]" />
+              {isHi
+                ? `सक्रिय फील्ड कार्य आदेश (${assignedJobs.filter(j => j.status !== 'Closed').length})`
+                : `Active Field Work Orders (${assignedJobs.filter(j => j.status !== 'Closed').length})`}
+            </h2>
+            <div className="relative w-full sm:w-56">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={queueSearch}
+                onChange={(e) => setQueueSearch(e.target.value)}
+                placeholder={isHi ? 'आईडी या पता खोजें...' : 'Filter ID or address...'}
+                className="w-full pl-8 pr-3 py-1.5 bg-white border border-[#E5E7EB] rounded-lg text-xs focus:outline-none focus:border-[#F4511E]"
+              />
+            </div>
+          </div>
 
-          {assignedJobs.length === 0 ? (
+          <div className="flex flex-wrap gap-1.5 bg-slate-100 p-1 rounded-xl w-fit">
+            {(
+              [
+                { id: 'all', label: isHi ? 'सभी' : 'All' },
+                { id: 'assigned', label: isHi ? 'नए कार्य' : 'New' },
+                { id: 'in_progress', label: isHi ? 'प्रगति पर' : 'In Progress' },
+                { id: 'urgent', label: isHi ? 'अति आवश्यक / SLA' : 'Urgent / SLA' },
+                { id: 'resolved', label: isHi ? 'पूर्ण' : 'Resolved' },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setQueueFilter(tab.id)}
+                className={`px-3 py-1.5 rounded-lg text-[11px] font-bold transition-all ${
+                  queueFilter === tab.id ? 'bg-white text-[#0F1B2D] shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          {filteredJobs.length === 0 ? (
             <div className="bg-white border border-[#E5E7EB] rounded-xl p-12 text-center space-y-2">
               <Clock className="w-8 h-8 text-slate-300 mx-auto" />
               <p className="font-bold text-[#0F1B2D] text-sm">
-                {isHi ? 'कोई सक्रिय कार्य लंबित नहीं है' : 'No active jobs assigned'}
+                {isHi ? 'इस फ़िल्टर में कोई कार्य आदेश नहीं है' : 'No matching work orders'}
               </p>
               <p className="text-xs text-[#64748B]">
-                {isHi ? 'वर्तमान में सभी रखरखाव अनुरोध पूरे हो चुके हैं।' : 'You are currently caught up with all maintenance requests.'}
+                {isHi ? 'सभी कार्य देखने के लिए फ़िल्टर बदलें।' : 'Try switching filters or clearing your search query.'}
               </p>
             </div>
           ) : (
             <div className="space-y-3">
-              {assignedJobs.map((job) => {
+              {filteredJobs.map((job) => {
                 const isSelected = selectedJobId === job.id;
                 return (
                   <div
@@ -513,7 +587,18 @@ export default function OfficerPortal({
                         <MapPin className="w-3.5 h-3.5 text-[#F4511E]" /> {job.address}
                       </span>
 
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <a
+                          href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${job.latitude},${job.longitude}`)}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 border border-blue-200 bg-blue-50/70 hover:bg-blue-100 rounded-lg text-[11px] font-bold text-blue-800 transition-colors"
+                          title={isHi ? 'Google Maps में रास्ता खोलें' : 'Open turn-by-turn directions in Google Maps'}
+                        >
+                          <Navigation className="w-3 h-3" />
+                          <span>{isHi ? 'मैप रास्ता' : 'Navigate'}</span>
+                        </a>
+
                         <button
                           onClick={() => handleTrackDirect(job.id)}
                           className="px-3 py-1.5 border border-slate-200 hover:bg-slate-50 rounded-lg text-[11px] font-bold text-slate-700 transition-colors"
@@ -530,7 +615,7 @@ export default function OfficerPortal({
                           </button>
                         )}
 
-                        {job.status === 'In Progress' && (
+                        {(job.status === 'In Progress' || job.status === 'Escalated') && (
                           <button
                             onClick={() => {
                               setSelectedJobId(isSelected ? null : job.id);
