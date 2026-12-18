@@ -13,6 +13,10 @@ import {
   Lock,
   CheckCircle2,
   Ban,
+  Search,
+  Download,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import {
   ApiError,
@@ -52,6 +56,10 @@ export default function AdminGovernancePanel({
 
   // Users & Org state
   const [users, setUsers] = useState<AdminUserItem[]>([]);
+  const [userSearch, setUserSearch] = useState('');
+  const [userStatusFilter, setUserStatusFilter] = useState('');
+  const [userPage, setUserPage] = useState(1);
+  const [userTotalPages, setUserTotalPages] = useState(1);
   const [org, setOrg] = useState<{
     departments: Array<{ id: string; code: string; name: string }>;
     wards: Array<{ id: string; number: number; name: string }>;
@@ -77,6 +85,8 @@ export default function AdminGovernancePanel({
   const [auditLogs, setAuditLogs] = useState<AdminAuditItem[]>([]);
   const [auditActorFilter, setAuditActorFilter] = useState('');
   const [auditActionFilter, setAuditActionFilter] = useState('');
+  const [auditPage, setAuditPage] = useState(1);
+  const [auditTotalPages, setAuditTotalPages] = useState(1);
 
   const handleApiError = useCallback(
     (err: unknown) => {
@@ -100,8 +110,16 @@ export default function AdminGovernancePanel({
     setLoading(true);
     setLoadError('');
     try {
-      const [uRes, oRes] = await Promise.all([adminListUsers(), adminGetOrg().catch(() => null)]);
+      const [uRes, oRes] = await Promise.all([
+        adminListUsers({
+          search: userSearch.trim() || undefined,
+          status: userStatusFilter || undefined,
+          page: userPage,
+        }),
+        adminGetOrg().catch(() => null),
+      ]);
       setUsers(uRes.users);
+      setUserTotalPages(Math.max(1, uRes.totalPages || 1));
       if (oRes) {
         setOrg({ departments: oRes.departments, wards: oRes.wards, roles: oRes.roles });
       }
@@ -111,7 +129,7 @@ export default function AdminGovernancePanel({
     } finally {
       setLoading(false);
     }
-  }, [handleApiError]);
+  }, [handleApiError, userSearch, userStatusFilter, userPage]);
 
   const loadRules = useCallback(async () => {
     setLoading(true);
@@ -151,15 +169,50 @@ export default function AdminGovernancePanel({
       const res = await adminListAuditLogs({
         actorType: auditActorFilter || undefined,
         action: auditActionFilter || undefined,
+        page: auditPage,
       });
       setAuditLogs(res.logs);
+      setAuditTotalPages(Math.max(1, res.totalPages || 1));
       setAuthRequired(false);
     } catch (err) {
       handleApiError(err);
     } finally {
       setLoading(false);
     }
-  }, [auditActorFilter, auditActionFilter, handleApiError]);
+  }, [auditActorFilter, auditActionFilter, auditPage, handleApiError]);
+
+  const handleExportAuditCsv = () => {
+    if (auditLogs.length === 0) {
+      toast(isHi ? 'निर्यात के लिए कोई ऑडिट लॉग उपलब्ध नहीं है।' : 'No audit logs to export.');
+      return;
+    }
+    const esc = (v: unknown) => {
+      const s = String(v ?? '');
+      const safe = /^[=+\-@]/.test(s) ? `'${s}` : s;
+      return `"${safe.replace(/"/g, '""')}"`;
+    };
+    const headers = ['Timestamp', 'Actor Type', 'Actor Role', 'Action', 'Entity', 'Ticket / Entity ID', 'Metadata'];
+    const rows = auditLogs.map((l) => [
+      new Date(l.createdAt).toISOString(),
+      l.actorType,
+      l.actorRole || '',
+      l.action,
+      l.entity || 'Ticket',
+      l.ticketId || l.entityId || '',
+      l.metadata ? JSON.stringify(l.metadata) : '',
+    ]);
+    const csv = '\uFEFF' + [headers, ...rows].map((r) => r.map(esc).join(',')).join('\r\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `samadhan_setu_audit_logs_${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    toast.success(isHi ? '✓ ऑडिट लॉग्स CSV डाउनलोड हो गए!' : '✓ Audit logs exported as CSV!');
+  };
 
   useEffect(() => {
     if (subTab === 'users') void loadUsersAndOrg();
@@ -374,7 +427,7 @@ export default function AdminGovernancePanel({
               <Plus className="w-4 h-4 text-[#F4511E]" />
               {isHi ? 'नया अधिकारी / एडमिन खाता बनाएँ' : 'Provision New Authority Account'}
             </h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
               <input
                 type="text"
                 required
@@ -416,6 +469,18 @@ export default function AdminGovernancePanel({
                   </option>
                 ))}
               </select>
+              <select
+                value={newUser.wardId}
+                onChange={(e) => setNewUser((p) => ({ ...p, wardId: e.target.value }))}
+                className="px-3 py-2 bg-slate-50 border border-[#E5E7EB] rounded-lg text-xs"
+              >
+                <option value="">{isHi ? 'सभी वार्ड (वैकल्पिक)' : 'All Wards (Optional)'}</option>
+                {org.wards.map((w) => (
+                  <option key={w.id} value={w.id}>
+                    Ward {w.number} - {w.name}
+                  </option>
+                ))}
+              </select>
               <button
                 type="submit"
                 className="bg-[#F4511E] hover:bg-[#FF6A2A] text-white px-4 py-2 rounded-lg font-bold uppercase tracking-wider"
@@ -424,6 +489,36 @@ export default function AdminGovernancePanel({
               </button>
             </div>
           </form>
+
+          {/* Users Search & Status Filter */}
+          <div className="bg-white border border-[#E5E7EB] rounded-xl p-4 flex flex-wrap gap-3 items-center shadow-xs">
+            <div className="relative flex-1 min-w-[200px]">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={userSearch}
+                onChange={(e) => {
+                  setUserSearch(e.target.value);
+                  setUserPage(1);
+                }}
+                placeholder={isHi ? 'नाम या ईमेल से अधिकारी खोजें...' : 'Search officer by name or email...'}
+                className="w-full pl-8 pr-3 py-1.5 bg-slate-50 border border-[#E5E7EB] rounded-lg text-xs"
+              />
+            </div>
+            <select
+              value={userStatusFilter}
+              onChange={(e) => {
+                setUserStatusFilter(e.target.value);
+                setUserPage(1);
+              }}
+              className="px-3 py-1.5 bg-slate-50 border border-[#E5E7EB] rounded-lg text-xs"
+            >
+              <option value="">{isHi ? 'सभी स्थितियाँ' : 'All Statuses'}</option>
+              <option value="ACTIVE">ACTIVE</option>
+              <option value="PENDING_ACTIVATION">PENDING_ACTIVATION</option>
+              <option value="SUSPENDED">SUSPENDED</option>
+            </select>
+          </div>
 
           {/* Users Table */}
           <div className="bg-white border border-[#E5E7EB] rounded-xl overflow-hidden shadow-xs">
@@ -517,6 +612,29 @@ export default function AdminGovernancePanel({
                 </tbody>
               </table>
             </div>
+            {userTotalPages > 1 && (
+              <div className="px-4 py-3 border-t border-slate-100 flex items-center justify-between text-xs bg-slate-50/50">
+                <button
+                  type="button"
+                  disabled={userPage <= 1}
+                  onClick={() => setUserPage((p) => Math.max(1, p - 1))}
+                  className="inline-flex items-center gap-1 px-3 py-1 rounded border border-slate-200 bg-white disabled:opacity-40 font-bold"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" /> {isHi ? 'पिछला' : 'Prev'}
+                </button>
+                <span className="font-mono text-[11px] text-slate-600">
+                  {isHi ? `पृष्ठ ${userPage} / ${userTotalPages}` : `Page ${userPage} of ${userTotalPages}`}
+                </span>
+                <button
+                  type="button"
+                  disabled={userPage >= userTotalPages}
+                  onClick={() => setUserPage((p) => Math.min(userTotalPages, p + 1))}
+                  className="inline-flex items-center gap-1 px-3 py-1 rounded border border-slate-200 bg-white disabled:opacity-40 font-bold"
+                >
+                  {isHi ? 'अगला' : 'Next'} <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -720,10 +838,21 @@ export default function AdminGovernancePanel({
             />
             <button
               type="button"
-              onClick={() => void loadAudit()}
+              onClick={() => {
+                setAuditPage(1);
+                void loadAudit();
+              }}
               className="bg-[#0F1B2D] text-white px-4 py-1.5 rounded-lg font-bold text-xs"
             >
               {isHi ? 'लागू करें' : 'Apply'}
+            </button>
+            <button
+              type="button"
+              onClick={handleExportAuditCsv}
+              className="inline-flex items-center gap-1.5 border border-slate-200 hover:bg-slate-50 text-[#0F1B2D] px-3 py-1.5 rounded-lg font-bold text-xs"
+            >
+              <Download className="w-3.5 h-3.5 text-[#F4511E]" />
+              <span>{isHi ? 'CSV निर्यात' : 'Export CSV'}</span>
             </button>
           </div>
 
@@ -769,6 +898,29 @@ export default function AdminGovernancePanel({
                 </tbody>
               </table>
             </div>
+            {auditTotalPages > 1 && (
+              <div className="px-4 py-3 border-t border-slate-100 flex items-center justify-between text-xs bg-slate-50/50">
+                <button
+                  type="button"
+                  disabled={auditPage <= 1}
+                  onClick={() => setAuditPage((p) => Math.max(1, p - 1))}
+                  className="inline-flex items-center gap-1 px-3 py-1 rounded border border-slate-200 bg-white disabled:opacity-40 font-bold"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" /> {isHi ? 'पिछला' : 'Prev'}
+                </button>
+                <span className="font-mono text-[11px] text-slate-600">
+                  {isHi ? `पृष्ठ ${auditPage} / ${auditTotalPages}` : `Page ${auditPage} of ${auditTotalPages}`}
+                </span>
+                <button
+                  type="button"
+                  disabled={auditPage >= auditTotalPages}
+                  onClick={() => setAuditPage((p) => Math.min(auditTotalPages, p + 1))}
+                  className="inline-flex items-center gap-1 px-3 py-1 rounded border border-slate-200 bg-white disabled:opacity-40 font-bold"
+                >
+                  {isHi ? 'अगला' : 'Next'} <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
           </div>
         </div>
       )}
