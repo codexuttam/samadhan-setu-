@@ -12,6 +12,9 @@ import {
   MapPin,
   ArrowLeft,
   Loader2,
+  ZoomIn,
+  X,
+  Image as ImageIcon,
 } from 'lucide-react';
 import { tStatus } from '../i18n/translations';
 
@@ -58,8 +61,29 @@ export default function SecureVerificationPage({
   const [rating, setRating] = useState<number>(5);
   const [comment, setComment] = useState('');
   const [evidenceFile, setEvidenceFile] = useState<File | null>(null);
+  const [evidencePreviewUrl, setEvidencePreviewUrl] = useState<string | null>(null);
+  const [lightbox, setLightbox] = useState<{ url: string; caption: string } | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submittedStatus, setSubmittedStatus] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!evidenceFile) {
+      setEvidencePreviewUrl(null);
+      return;
+    }
+    const url = URL.createObjectURL(evidenceFile);
+    setEvidencePreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [evidenceFile]);
+
+  useEffect(() => {
+    if (!lightbox) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setLightbox(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [lightbox]);
 
   useEffect(() => {
     if (!token) {
@@ -196,7 +220,7 @@ export default function SecureVerificationPage({
     !submittedStatus;
 
   return (
-    <div className="max-w-4xl mx-auto px-4 py-10 space-y-6 select-none text-xs">
+    <div className="max-w-4xl mx-auto px-4 py-10 space-y-6 text-xs">
       <div className="flex items-center justify-between gap-3">
         <button
           type="button"
@@ -245,6 +269,48 @@ export default function SecureVerificationPage({
               {isHi ? 'अधिकारी का समाधान विवरण' : 'Officer Resolution Summary'}
             </span>
             <p className="text-emerald-950 font-medium">{ticket.resolutionNote}</p>
+          </div>
+        )}
+
+        {/* Attachments & Resolution Proof Gallery */}
+        {ticket.attachments && ticket.attachments.some((a) => Boolean(a.url)) && (
+          <div className="pt-3 border-t border-slate-100 space-y-3">
+            <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+              <ImageIcon className="w-3.5 h-3.5 text-[#F4511E]" />
+              {isHi ? 'साक्ष्य एवं समाधान फ़ोटो प्रमाण' : 'Evidence & Officer Resolution Photos'}
+            </span>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              {ticket.attachments
+                .filter((a) => Boolean(a.url))
+                .map((att) => {
+                  const isResolution = String(att.kind || '').toUpperCase().includes('RESOLUTION');
+                  const label = isResolution
+                    ? isHi ? 'समाधान प्रमाण (अधिकारी)' : 'Resolution Proof'
+                    : isHi ? 'मूल साक्ष्य (नागरिक)' : 'Citizen Evidence';
+                  return (
+                    <button
+                      key={att.id}
+                      type="button"
+                      onClick={() => setLightbox({ url: att.url!, caption: `${label} — ${att.name}` })}
+                      className={`group relative aspect-video rounded-xl overflow-hidden border bg-slate-100 cursor-pointer ${
+                        isResolution ? 'border-emerald-300' : 'border-slate-200'
+                      }`}
+                    >
+                      <img src={att.url!} alt={att.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
+                      <span
+                        className={`absolute bottom-1 left-1 px-1.5 py-0.5 rounded text-[8px] font-extrabold ${
+                          isResolution ? 'bg-emerald-950/85 text-emerald-200' : 'bg-black/75 text-amber-200'
+                        }`}
+                      >
+                        {label}
+                      </span>
+                      <span className="absolute inset-0 bg-black/0 group-hover:bg-black/35 transition-colors flex items-center justify-center">
+                        <ZoomIn className="w-4 h-4 text-white opacity-0 group-hover:opacity-100" />
+                      </span>
+                    </button>
+                  );
+                })}
+            </div>
           </div>
         )}
       </div>
@@ -377,6 +443,24 @@ export default function SecureVerificationPage({
                 className="hidden"
               />
             </label>
+            {evidencePreviewUrl && (
+              <div className="flex items-center gap-3 p-2.5 bg-slate-50 border border-slate-200 rounded-xl mt-2">
+                <img src={evidencePreviewUrl} alt="Preview" className="w-14 h-14 rounded-lg object-cover border border-slate-200" />
+                <div className="flex-1 min-w-0">
+                  <p className="font-bold text-[#0F1B2D] truncate">{evidenceFile?.name}</p>
+                  <p className="text-[10px] text-slate-500">
+                    {evidenceFile ? `${(evidenceFile.size / (1024 * 1024)).toFixed(2)} MB` : ''}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setEvidenceFile(null)}
+                  className="text-red-600 hover:bg-red-50 px-2 py-1 rounded font-bold text-[10px]"
+                >
+                  {isHi ? 'हटाएँ' : 'Remove'}
+                </button>
+              </div>
+            )}
           </div>
 
           <button
@@ -420,6 +504,36 @@ export default function SecureVerificationPage({
                 <p className="text-[10px] text-slate-400 uppercase font-bold">{h.actor}</p>
               </div>
             ))}
+          </div>
+        </div>
+      )}
+      {/* Fullscreen Photo Lightbox */}
+      {lightbox && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={lightbox.caption}
+          onClick={() => setLightbox(null)}
+          className="fixed inset-0 z-50 bg-black/85 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="max-w-3xl w-full bg-slate-950 rounded-2xl overflow-hidden border border-white/15 shadow-2xl"
+          >
+            <div className="flex items-center justify-between px-4 py-3 bg-slate-900 border-b border-white/10 text-white">
+              <span className="text-xs font-bold truncate">{lightbox.caption}</span>
+              <button
+                type="button"
+                onClick={() => setLightbox(null)}
+                aria-label={isHi ? 'बंद करें' : 'Close'}
+                className="p-1.5 rounded-lg hover:bg-white/10 text-slate-300"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-2 flex items-center justify-center bg-black">
+              <img src={lightbox.url} alt={lightbox.caption} className="max-h-[75vh] w-auto object-contain rounded-lg" />
+            </div>
           </div>
         </div>
       )}
