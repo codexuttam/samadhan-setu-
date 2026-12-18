@@ -12,6 +12,8 @@ import {
   ArrowRight,
   Sparkles,
   QrCode,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 import {
   ApiError,
@@ -62,6 +64,16 @@ export default function AuthorityAuthPage({
   // TOTP Setup state (for signed-in users)
   const [totpSetup, setTotpSetup] = useState<{ secret: string; otpauthUrl: string } | null>(null);
   const [totpConfirmCode, setTotpConfirmCode] = useState('');
+  const [totpQrFailed, setTotpQrFailed] = useState(false);
+  const [showLoginPassword, setShowLoginPassword] = useState(false);
+  const [showNewPassword, setShowNewPassword] = useState(false);
+
+  const pwChecks = {
+    length: newPassword.length >= 12,
+    letter: /[A-Za-z]/.test(newPassword),
+    digit: /\d/.test(newPassword),
+    matches: newPassword.length > 0 && newPassword === confirmPassword,
+  };
 
   useEffect(() => {
     if (initialToken) {
@@ -196,7 +208,7 @@ export default function AuthorityAuthPage({
   };
 
   return (
-    <div className="max-w-2xl mx-auto px-4 py-12 space-y-6 select-none">
+    <div className="max-w-2xl mx-auto px-4 py-12 space-y-6">
       {/* Header */}
       <div className="text-center space-y-2">
         <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#0F1B2D] text-white text-[10px] font-extrabold uppercase tracking-wider">
@@ -292,11 +304,19 @@ export default function AuthorityAuthPage({
             {totpSetup && (
               <form onSubmit={handleConfirmTotp} className="bg-white border border-slate-200 rounded-xl p-4 space-y-4">
                 <div className="flex flex-col sm:flex-row items-center gap-4">
-                  <img
-                    src={`https://api.qrserver.com/v1/create-qr-code/?size=140x140&data=${encodeURIComponent(totpSetup.otpauthUrl)}`}
-                    alt="TOTP QR Code"
-                    className="w-32 h-32 rounded-lg border border-slate-200 p-1 bg-white shrink-0"
-                  />
+                  {!totpQrFailed ? (
+                    <img
+                      src={`https://api.qrserver.com/v1/create-qr-code/?size=140x140&data=${encodeURIComponent(totpSetup.otpauthUrl)}`}
+                      alt="TOTP QR Code"
+                      onError={() => setTotpQrFailed(true)}
+                      className="w-32 h-32 rounded-lg border border-slate-200 p-1 bg-white shrink-0"
+                    />
+                  ) : (
+                    <div className="w-32 h-32 rounded-lg border border-dashed border-slate-300 bg-slate-50 flex flex-col items-center justify-center text-center p-2 text-[10px] text-slate-500 shrink-0">
+                      <QrCode className="w-6 h-6 text-slate-400 mb-1" />
+                      <span>{isHi ? 'नीचे दी गई गुप्त कुंजी मैन्युअल रूप से दर्ज करें' : 'Enter secret key manually in app'}</span>
+                    </div>
+                  )}
                   <div className="space-y-2 flex-1 min-w-0">
                     <p className="font-bold text-[#0F1B2D] flex items-center gap-1.5">
                       <QrCode className="w-4 h-4 text-[#F4511E]" />
@@ -403,14 +423,24 @@ export default function AuthorityAuthPage({
                 <label className="font-bold text-[#0F1B2D] uppercase tracking-wider block">
                   {isHi ? 'पासवर्ड' : 'Password'}
                 </label>
-                <input
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••••••"
-                  required
-                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-[#E5E7EB] rounded-lg text-xs focus:outline-none focus:border-[#F4511E]"
-                />
+                <div className="relative">
+                  <input
+                    type={showLoginPassword ? 'text' : 'password'}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="••••••••••••"
+                    required
+                    className="w-full pl-3.5 pr-10 py-2.5 bg-slate-50 border border-[#E5E7EB] rounded-lg text-xs focus:outline-none focus:border-[#F4511E]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowLoginPassword((v) => !v)}
+                    aria-label={showLoginPassword ? (isHi ? 'पासवर्ड छुपाएँ' : 'Hide password') : (isHi ? 'पासवर्ड दिखाएँ' : 'Show password')}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700"
+                  >
+                    {showLoginPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
               </div>
 
               <button
@@ -513,25 +543,48 @@ export default function AuthorityAuthPage({
                   <label className="font-bold text-[#0F1B2D] uppercase tracking-wider block">
                     {isHi ? 'नया पासवर्ड (न्यूनतम 12 अक्षर + अंक)' : 'New Password (min 12 chars + digits)'}
                   </label>
-                  <input
-                    type="password"
-                    value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
-                    required
-                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-[#E5E7EB] rounded-lg text-xs focus:outline-none focus:border-[#F4511E]"
-                  />
+                  <div className="relative">
+                    <input
+                      type={showNewPassword ? 'text' : 'password'}
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      required
+                      className="w-full pl-3.5 pr-10 py-2.5 bg-slate-50 border border-[#E5E7EB] rounded-lg text-xs focus:outline-none focus:border-[#F4511E]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowNewPassword((v) => !v)}
+                      aria-label={showNewPassword ? (isHi ? 'पासवर्ड छुपाएँ' : 'Hide password') : (isHi ? 'पासवर्ड दिखाएँ' : 'Show password')}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700"
+                    >
+                      {showNewPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
                 </div>
                 <div className="space-y-1.5">
                   <label className="font-bold text-[#0F1B2D] uppercase tracking-wider block">
                     {isHi ? 'पासवर्ड की पुष्टि करें' : 'Confirm Password'}
                   </label>
                   <input
-                    type="password"
+                    type={showNewPassword ? 'text' : 'password'}
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
                     required
                     className="w-full px-3.5 py-2.5 bg-slate-50 border border-[#E5E7EB] rounded-lg text-xs focus:outline-none focus:border-[#F4511E]"
                   />
+                </div>
+                <div className="grid grid-cols-2 gap-1.5 bg-slate-50 border border-slate-200/80 rounded-xl p-3 text-[11px]">
+                  {[
+                    { ok: pwChecks.length, label: isHi ? 'कम से कम 12 अक्षर' : 'At least 12 characters' },
+                    { ok: pwChecks.letter, label: isHi ? 'अंग्रेज़ी अक्षर शामिल' : 'Contains letters (A-Z)' },
+                    { ok: pwChecks.digit, label: isHi ? 'अंक (0-9) शामिल' : 'Contains digits (0-9)' },
+                    { ok: pwChecks.matches, label: isHi ? 'दोनों पासवर्ड मेल खाते हैं' : 'Passwords match' },
+                  ].map((item, idx) => (
+                    <span key={idx} className={`flex items-center gap-1.5 font-semibold ${item.ok ? 'text-emerald-700' : 'text-slate-400'}`}>
+                      <CheckCircle2 className={`w-3.5 h-3.5 shrink-0 ${item.ok ? 'text-emerald-600' : 'text-slate-300'}`} />
+                      <span>{item.label}</span>
+                    </span>
+                  ))}
                 </div>
                 <button
                   type="submit"
