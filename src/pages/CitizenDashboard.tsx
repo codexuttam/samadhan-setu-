@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import toast from 'react-hot-toast';
 import { Complaint } from '../data/mockData';
+import OfficialReceiptModal from '../components/OfficialReceiptModal';
 import { tSubcategory, tStatus, tPriority } from '../i18n/translations';
 import {
   Search,
@@ -13,6 +14,8 @@ import {
   CheckCircle2,
   ListFilter,
   RefreshCw,
+  Printer,
+  FileEdit,
 } from 'lucide-react';
 
 interface CitizenDashboardProps {
@@ -34,6 +37,21 @@ export default function CitizenDashboard({
   const [filterStatus, setFilterStatus] = useState<'All' | 'Submitted' | 'In Progress' | 'Escalated' | 'Resolved' | 'Closed'>('All');
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<'newest' | 'sla_urgent' | 'priority'>('newest');
+  const [receiptComplaint, setReceiptComplaint] = useState<Complaint | null>(null);
+  const [savedDraftTitle, setSavedDraftTitle] = useState<string | null>(null);
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem('samadhan_setu_complaint_draft_v1');
+      if (!raw) return;
+      const draft = JSON.parse(raw);
+      if (draft && (draft.title || draft.description || draft.address || draft.categoryId)) {
+        setSavedDraftTitle(draft.title || (isHi ? 'अधूरी नागरिक शिकायत' : 'Unfinished civic grievance'));
+      }
+    } catch {
+      // Ignore malformed draft
+    }
+  }, [isHi]);
 
   const greetingText = (() => {
     const hour = new Date().getHours();
@@ -179,6 +197,39 @@ export default function CitizenDashboard({
           </button>
         </div>
       </div>
+
+      {/* Saved Unfinished Draft Banner */}
+      {savedDraftTitle && (
+        <div className="bg-blue-50 border border-blue-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+          <div className="flex items-center gap-2.5 text-blue-950">
+            <FileEdit className="w-4 h-4 text-blue-600 shrink-0" />
+            <span>
+              {isHi ? 'अधूरा ड्राफ़्ट सहेजा गया है:' : 'Saved unfinished draft:'}{' '}
+              <strong className="font-extrabold">{savedDraftTitle}</strong>
+            </span>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setPage('raise')}
+              className="bg-[#0F1B2D] hover:bg-slate-800 text-white px-3.5 py-1.5 rounded-lg font-bold text-[11px]"
+            >
+              {isHi ? 'ड्राफ़्ट पूरा करें →' : 'Resume Draft →'}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                localStorage.removeItem('samadhan_setu_complaint_draft_v1');
+                setSavedDraftTitle(null);
+                toast(isHi ? 'ड्राफ़्ट हटाया गया।' : 'Draft discarded.');
+              }}
+              className="text-slate-500 hover:text-red-600 font-bold text-[11px] px-2 py-1"
+            >
+              {isHi ? 'हटाएँ' : 'Discard'}
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Overview Statistics Cards Grid (Click to Quick-Filter) */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
@@ -424,13 +475,23 @@ export default function CitizenDashboard({
                     </td>
 
                     {/* Actions button */}
-                    <td className="py-4 px-5 text-right">
-                      <button
-                        onClick={() => handleViewDetails(complaint.id)}
-                        className="inline-flex items-center gap-1.5 bg-white border border-[#E5E7EB] hover:bg-[#0F1B2D] hover:text-white hover:border-[#0F1B2D] px-3 py-1.5 rounded-lg text-[11px] font-bold text-[#0F172A] transition-all"
-                      >
-                        <Eye className="w-3.5 h-3.5" /> {isHi ? 'विवरण देखें' : 'View Details'}
-                      </button>
+                    <td className="py-4 px-5 text-right whitespace-nowrap">
+                      <div className="inline-flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setReceiptComplaint(complaint)}
+                          title={isHi ? 'आधिकारिक रसीद देखें और प्रिंट करें' : 'View & print official receipt'}
+                          className="inline-flex items-center justify-center bg-white border border-[#E5E7EB] hover:bg-slate-50 p-1.5 rounded-lg text-slate-600 hover:text-[#0F1B2D] transition-all"
+                        >
+                          <Printer className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          onClick={() => handleViewDetails(complaint.id)}
+                          className="inline-flex items-center gap-1.5 bg-white border border-[#E5E7EB] hover:bg-[#0F1B2D] hover:text-white hover:border-[#0F1B2D] px-3 py-1.5 rounded-lg text-[11px] font-bold text-[#0F172A] transition-all"
+                        >
+                          <Eye className="w-3.5 h-3.5" /> {isHi ? 'विवरण देखें' : 'View Details'}
+                        </button>
+                      </div>
                     </td>
 
                   </tr>
@@ -441,6 +502,14 @@ export default function CitizenDashboard({
         </div>
 
       </div>
+
+      {receiptComplaint && (
+        <OfficialReceiptModal
+          complaint={receiptComplaint}
+          onClose={() => setReceiptComplaint(null)}
+          language={language}
+        />
+      )}
 
     </div>
   );
