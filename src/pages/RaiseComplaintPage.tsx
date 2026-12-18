@@ -22,7 +22,10 @@ import {
   Crosshair,
   Loader2,
   AlertTriangle,
+  RotateCcw,
 } from 'lucide-react';
+
+const DRAFT_STORAGE_KEY = 'samadhan_setu_complaint_draft_v1';
 
 interface RaiseComplaintPageProps {
   onAddComplaint: (complaint: Complaint) => void;
@@ -213,6 +216,79 @@ export default function RaiseComplaintPage({
   const [successComplaintId, setSuccessComplaintId] = useState<string | null>(null);
   const [submittedComplaint, setSubmittedComplaint] = useState<Complaint | null>(null);
   const [showReceiptModal, setShowReceiptModal] = useState(false);
+  const [draftRestored, setDraftRestored] = useState(false);
+
+  // Restore saved complaint draft from localStorage on initial mount (unless prefillData is active)
+  useEffect(() => {
+    if (prefillData) return;
+    const preselected = sessionStorage.getItem('preselected_category_id');
+    if (preselected) return;
+    try {
+      const raw = localStorage.getItem(DRAFT_STORAGE_KEY);
+      if (!raw) return;
+      const draft = JSON.parse(raw);
+      if (draft && (draft.title || draft.description || draft.address || draft.categoryId)) {
+        if (draft.categoryId) setCategoryId(draft.categoryId);
+        if (draft.subcategory) setSubcategory(draft.subcategory);
+        if (draft.title) setTitle(draft.title);
+        if (draft.description) setDescription(draft.description);
+        if (draft.priority && ['low', 'medium', 'high', 'critical'].includes(draft.priority)) {
+          setPriority(draft.priority);
+        }
+        if (draft.address) setAddress(draft.address);
+        if (draft.city) setCity(draft.city);
+        if (draft.wardId) setWardId(draft.wardId);
+        if (draft.pincode) setPincode(draft.pincode);
+        if (typeof draft.lat === 'number') setLat(draft.lat);
+        if (typeof draft.lng === 'number') setLng(draft.lng);
+        setDraftRestored(true);
+      }
+    } catch {
+      // Ignore malformed draft payload
+    }
+  }, []);
+
+  // Auto-save active draft fields to localStorage while composing
+  useEffect(() => {
+    if (currentStep === 7 || successComplaintId) return;
+    const hasContent = Boolean(title.trim() || description.trim() || address.trim() || categoryId);
+    if (!hasContent) return;
+    try {
+      localStorage.setItem(
+        DRAFT_STORAGE_KEY,
+        JSON.stringify({
+          categoryId,
+          subcategory,
+          title,
+          description,
+          priority,
+          address,
+          city,
+          wardId,
+          pincode,
+          lat,
+          lng,
+          savedAt: new Date().toISOString(),
+        }),
+      );
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [categoryId, subcategory, title, description, priority, address, city, wardId, pincode, lat, lng, currentStep, successComplaintId]);
+
+  const handleClearDraft = () => {
+    localStorage.removeItem(DRAFT_STORAGE_KEY);
+    setCategoryId('');
+    setSubcategory('');
+    setTitle('');
+    setDescription('');
+    setPriority('medium');
+    setAddress('');
+    setWardId('');
+    setDraftRestored(false);
+    setCurrentStep(1);
+    toast(isHi ? 'ड्राफ़्ट साफ़ कर दिया गया है।' : 'Saved draft cleared.');
+  };
 
   // Load preselected category from homepage if any
   useEffect(() => {
@@ -537,6 +613,8 @@ export default function RaiseComplaintPage({
       evidenceUrls: evidenceFiles.map((f: any) => f.url || 'https://images.unsplash.com/photo-1515162816999-a0c47dc192f7?w=400&auto=format&fit=crop&q=60'),
     };
 
+    localStorage.removeItem(DRAFT_STORAGE_KEY);
+    setDraftRestored(false);
     onAddComplaint(createdComplaint);
     setSuccessComplaintId(generatedId);
     setSubmittedComplaint(createdComplaint);
@@ -575,6 +653,35 @@ export default function RaiseComplaintPage({
               />
             ))}
           </div>
+
+          {draftRestored && (
+            <div className="mt-4 bg-blue-50 border border-blue-200 rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-blue-900">
+              <span className="font-semibold">
+                {isHi
+                  ? '📝 आपका अधूरा शिकायत ड्राफ़्ट स्वतः पुनर्स्थापित कर दिया गया है।'
+                  : '📝 Your saved grievance draft has been automatically restored.'}
+              </span>
+              <div className="flex items-center gap-2">
+                {categoryId && currentStep === 1 && (
+                  <button
+                    type="button"
+                    onClick={() => setCurrentStep(2)}
+                    className="bg-[#0F1B2D] hover:bg-slate-800 text-white px-2.5 py-1 rounded text-[10px] font-bold uppercase tracking-wider"
+                  >
+                    {isHi ? 'ड्राफ़्ट जारी रखें →' : 'Resume Draft →'}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={handleClearDraft}
+                  className="inline-flex items-center gap-1 text-red-700 hover:text-red-900 font-bold text-[10px] uppercase tracking-wider px-2 py-1 rounded hover:bg-red-50"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  {isHi ? 'ड्राफ़्ट मिटाएँ' : 'Clear Draft'}
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
