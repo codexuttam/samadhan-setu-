@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Logo from './Logo';
 import { Menu, X, ChevronDown, User, ShieldAlert, Globe, KeyRound, LogOut } from 'lucide-react';
 import type { AuthorityProfile } from '../lib/api';
@@ -27,6 +27,30 @@ export default function Navbar({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [showRoleDropdown, setShowRoleDropdown] = useState(false);
   const [showLangDropdown, setShowLangDropdown] = useState(false);
+  const headerRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    const handleOutsideClick = (e: MouseEvent) => {
+      if (headerRef.current && !headerRef.current.contains(e.target as Node)) {
+        setShowRoleDropdown(false);
+        setShowLangDropdown(false);
+        setMobileMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setShowRoleDropdown(false);
+        setShowLangDropdown(false);
+        setMobileMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, []);
 
   const navLinks = [
     { id: 'home', label: { en: 'Home', hi: 'मुख्य पृष्ठ' } },
@@ -90,24 +114,40 @@ export default function Navbar({
   };
 
   return (
-    <header className="sticky top-0 z-50 bg-white border-b border-[#E5E7EB] shadow-xs select-none">
+    <header ref={headerRef} className="sticky top-0 z-50 bg-white border-b border-[#E5E7EB] shadow-xs select-none">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-[60] focus:bg-[#0F1B2D] focus:text-white focus:px-4 focus:py-2 focus:rounded-lg focus:text-xs focus:font-bold"
+      >
+        {language === 'hi' ? 'मुख्य सामग्री पर जाएँ' : 'Skip to main content'}
+      </a>
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex justify-between items-center h-16 md:h-20">
           
           {/* ZONE 1: BRAND LOGO */}
           <div className="flex-1 md:flex-initial flex items-center">
-            <button onClick={() => handleNavClick('home')} className="focus:outline-none">
+            <button
+              type="button"
+              onClick={() => handleNavClick('home')}
+              aria-label={language === 'hi' ? 'समाधान सेतु मुख्य पृष्ठ' : 'Samadhan Setu Home'}
+              className="focus:outline-none rounded-lg"
+            >
               <Logo className="h-10 md:h-12" language={language} />
             </button>
           </div>
 
           {/* ZONE 2: NAVIGATION LINKS (4-6 single-line links) */}
-          <nav className="hidden lg:flex items-center justify-center space-x-8 font-sans font-semibold text-[#0F172A] text-sm shrink-0">
+          <nav
+            aria-label={language === 'hi' ? 'मुख्य नेविगेशन' : 'Primary navigation'}
+            className="hidden lg:flex items-center justify-center space-x-8 font-sans font-semibold text-[#0F172A] text-sm shrink-0"
+          >
             {navLinks.map((link) => {
               const isActive = currentPage === link.id;
               return (
                 <button
                   key={link.id}
+                  type="button"
+                  aria-current={isActive ? 'page' : undefined}
                   onClick={() => handleNavClick(link.id)}
                   className={`relative py-2 px-1 transition-all duration-150 hover:text-[#F4511E] uppercase text-xs tracking-wider font-bold ${
                     isActive ? 'text-[#F4511E]' : 'text-[#64748B]'
@@ -128,6 +168,10 @@ export default function Navbar({
             {/* Language Selector */}
             <div className="relative">
               <button
+                type="button"
+                aria-expanded={showLangDropdown}
+                aria-haspopup="menu"
+                aria-label={language === 'hi' ? 'भाषा बदलें' : 'Change language'}
                 onClick={() => {
                   setShowLangDropdown(!showLangDropdown);
                   setShowRoleDropdown(false);
@@ -163,6 +207,9 @@ export default function Navbar({
             <div className="relative">
               <button
                 type="button"
+                aria-expanded={showRoleDropdown}
+                aria-haspopup="menu"
+                aria-label={language === 'hi' ? 'भूमिका या पोर्टल बदलें' : 'Switch role or portal'}
                 onClick={() => {
                   setShowRoleDropdown(!showRoleDropdown);
                   setShowLangDropdown(false);
@@ -250,6 +297,9 @@ export default function Navbar({
 
             {/* Hamburger button */}
             <button
+              type="button"
+              aria-expanded={mobileMenuOpen}
+              aria-label={mobileMenuOpen ? (language === 'hi' ? 'मेनू बंद करें' : 'Close menu') : (language === 'hi' ? 'मेनू खोलें' : 'Open menu')}
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
               className="text-[#0F1B2D] p-2 hover:bg-slate-100 rounded-lg focus:outline-none"
             >

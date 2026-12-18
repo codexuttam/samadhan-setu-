@@ -578,7 +578,7 @@ export default function App() {
       )}
 
       {/* MAIN LAYOUT CANVAS VIEWPORT */}
-      <main className="flex-grow">
+      <main id="main-content" className="flex-grow">
         <ErrorBoundary language={language} onReset={() => navigate('/')}>
         <Suspense
           fallback={
