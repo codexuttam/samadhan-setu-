@@ -35,7 +35,20 @@ import {
   saveState,
 } from './data/mockData';
 
-import { Bell, ShieldAlert, Sparkles, X } from 'lucide-react';
+import { Bell, ShieldAlert, Sparkles, X, Contrast } from 'lucide-react';
+
+const PAGE_TITLES: Record<string, { en: string; hi: string }> = {
+  home: { en: 'Samadhan Setu — A Stronger Community Together', hi: 'समाधान सेतु — एक साथ, मजबूत समुदाय' },
+  raise: { en: 'Raise a Complaint — Samadhan Setu', hi: 'शिकायत दर्ज करें — समाधान सेतु' },
+  track: { en: 'Track Complaint — Samadhan Setu', hi: 'शिकायत ट्रैक करें — समाधान सेतु' },
+  'how-it-works': { en: 'How It Works — Samadhan Setu', hi: 'यह कैसे काम करता है — समाधान सेतु' },
+  help: { en: 'Help & Emergency Helplines — Samadhan Setu', hi: 'सहायता व आपातकालीन नंबर — समाधान सेतु' },
+  dashboard: { en: 'My Grievances — Samadhan Setu', hi: 'मेरी शिकायतें — समाधान सेतु' },
+  'officer-portal': { en: 'Field Officer Portal — Samadhan Setu', hi: 'क्षेत्रीय अधिकारी पोर्टल — समाधान सेतु' },
+  'dept-portal': { en: 'Department Dashboard — Samadhan Setu', hi: 'विभाग डैशबोर्ड — समाधान सेतु' },
+  'admin-portal': { en: 'Admin Command Center — Samadhan Setu', hi: 'एडमिन कमांड सेंटर — समाधान सेतु' },
+  'authority-login': { en: 'Authority Login & 2FA — Samadhan Setu', hi: 'अधिकारी लॉगिन व 2FA — समाधान सेतु' },
+};
 
 const PAGE_PATHS: Record<string, string> = {
   home: '/',
@@ -112,6 +125,27 @@ export default function App() {
   const [showLanguageModal, setShowLanguageModal] = useState<boolean>(
     () => !localStorage.getItem('has_selected_language_preference')
   );
+  const [textScale, setTextScale] = useState<'md' | 'lg' | 'xl'>(() => {
+    const saved = localStorage.getItem('ss_text_scale');
+    return saved === 'lg' || saved === 'xl' ? saved : 'md';
+  });
+  const [highContrast, setHighContrast] = useState<boolean>(() => localStorage.getItem('ss_high_contrast') === 'true');
+
+  useEffect(() => {
+    const html = document.documentElement;
+    html.lang = language;
+    html.classList.remove('text-scale-lg', 'text-scale-xl');
+    if (textScale === 'lg') html.classList.add('text-scale-lg');
+    if (textScale === 'xl') html.classList.add('text-scale-xl');
+    html.classList.toggle('high-contrast', highContrast);
+    localStorage.setItem('ss_text_scale', textScale);
+    localStorage.setItem('ss_high_contrast', String(highContrast));
+  }, [language, textScale, highContrast]);
+
+  useEffect(() => {
+    const entry = PAGE_TITLES[page] || PAGE_TITLES.home;
+    document.title = entry[language];
+  }, [page, language]);
 
   const handleSelectLanguage = (lang: 'en' | 'hi') => {
     setLanguage(lang);
@@ -371,16 +405,71 @@ export default function App() {
                 : 'Switch roles in the top-right menu to test citizen dashboards, officer resolution proofs, and admin SLA queues.'}
             </span>
           </div>
-          <button
-            onClick={() => setShowNotificationCenter(!showNotificationCenter)}
-            className="flex items-center gap-1.5 bg-white/10 hover:bg-white/15 px-3 py-1 rounded text-white font-bold relative transition-colors"
-          >
-            <Bell className="w-3.5 h-3.5 text-[#FF6A2A]" />
-            <span>{language === 'hi' ? `अलर्ट्स (${unreadNotifsCount})` : `Alerts (${unreadNotifsCount})`}</span>
-            {unreadNotifsCount > 0 && (
-              <span className="w-2 h-2 rounded-full bg-red-500 absolute -top-0.5 -right-0.5 animate-ping" />
-            )}
-          </button>
+          <div className="flex items-center gap-2 flex-wrap justify-end">
+            {/* Senior-Friendly Accessibility Controls (Text Size & High Contrast) */}
+            <div
+              className="flex items-center gap-1 bg-white/10 rounded px-1.5 py-0.5 border border-white/10"
+              role="group"
+              aria-label={language === 'hi' ? 'अक्षर आकार और कंट्रास्ट विकल्प' : 'Text size and contrast controls'}
+            >
+              <button
+                type="button"
+                onClick={() => setTextScale('md')}
+                aria-pressed={textScale === 'md'}
+                title={language === 'hi' ? 'सामान्य अक्षर' : 'Default text size'}
+                className={`px-1.5 py-0.5 rounded text-[10px] font-bold transition-colors ${
+                  textScale === 'md' ? 'bg-[#F4511E] text-white' : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                A
+              </button>
+              <button
+                type="button"
+                onClick={() => setTextScale('lg')}
+                aria-pressed={textScale === 'lg'}
+                title={language === 'hi' ? 'बड़े अक्षर (बुजुर्गों के लिए)' : 'Large text (Senior-friendly)'}
+                className={`px-1.5 py-0.5 rounded text-[11px] font-bold transition-colors ${
+                  textScale === 'lg' ? 'bg-[#F4511E] text-white' : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                A+
+              </button>
+              <button
+                type="button"
+                onClick={() => setTextScale('xl')}
+                aria-pressed={textScale === 'xl'}
+                title={language === 'hi' ? 'अति बड़े अक्षर' : 'Extra large text'}
+                className={`px-1.5 py-0.5 rounded text-xs font-extrabold transition-colors ${
+                  textScale === 'xl' ? 'bg-[#F4511E] text-white' : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                A++
+              </button>
+              <span className="w-px h-3 bg-white/20 mx-0.5" />
+              <button
+                type="button"
+                onClick={() => setHighContrast((prev) => !prev)}
+                aria-pressed={highContrast}
+                title={language === 'hi' ? 'उच्च कंट्रास्ट मोड' : 'Toggle high contrast mode'}
+                className={`p-1 rounded transition-colors ${
+                  highContrast ? 'bg-amber-400 text-[#0F1B2D]' : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                <Contrast className="w-3 h-3" />
+              </button>
+            </div>
+
+            <button
+              onClick={() => setShowNotificationCenter(!showNotificationCenter)}
+              className="flex items-center gap-1.5 bg-white/10 hover:bg-white/15 px-3 py-1 rounded text-white font-bold relative transition-colors"
+            >
+              <Bell className="w-3.5 h-3.5 text-[#FF6A2A]" />
+              <span>{language === 'hi' ? `अलर्ट्स (${unreadNotifsCount})` : `Alerts (${unreadNotifsCount})`}</span>
+              {unreadNotifsCount > 0 && (
+                <span className="w-2 h-2 rounded-full bg-red-500 absolute -top-0.5 -right-0.5 animate-ping" />
+              )}
+            </button>
+          </div>
         </div>
       </div>
 
