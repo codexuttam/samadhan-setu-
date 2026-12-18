@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import toast from 'react-hot-toast';
-import { HelpCircle, ChevronDown, Mail, Phone, Calendar, ArrowRight, Search, ShieldAlert } from 'lucide-react';
+import { HelpCircle, ChevronDown, Phone, Search, ShieldAlert, Clock, MessageCircle, ShieldCheck } from 'lucide-react';
 
 interface FaqItem {
   question: string;
@@ -99,7 +99,7 @@ export default function HelpPage({ language = 'en' }: HelpPageProps) {
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-12 select-none text-xs">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-12 text-xs">
       
       {/* Intro Header */}
       <div className="text-center max-w-2xl mx-auto space-y-2">
@@ -257,6 +257,145 @@ export default function HelpPage({ language = 'en' }: HelpPageProps) {
           </form>
         </div>
 
+      </div>
+
+      {/* Citizen Charter SLA Matrix & WhatsApp Reporting Guide */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
+        <div className="lg:col-span-7 bg-white border border-[#E5E7EB] rounded-2xl p-6 shadow-xs space-y-4">
+          <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
+            <Clock className="w-5 h-5 text-[#F4511E]" />
+            <div>
+              <h2 className="text-sm font-extrabold uppercase tracking-wider text-[#0F1B2D]">
+                {isHi ? 'नागरिक चार्टर SLA समय-सीमा एवं एस्केलेशन गारंटी' : 'Citizen Charter SLA & Escalation Matrix'}
+              </h2>
+              <p className="text-[11px] text-slate-500">
+                {isHi
+                  ? 'तय समय में समाधान न होने पर शिकायत स्वतः अगले वरिष्ठ अधिकारी को भेजी जाती है।'
+                  : 'Unresolved grievances automatically escalate up the municipal command chain upon SLA breach.'}
+              </p>
+            </div>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="bg-slate-50 border-b border-slate-200 text-[10px] uppercase font-extrabold text-slate-500">
+                  <th className="py-2.5 px-3">{isHi ? 'प्राथमिकता' : 'Priority'}</th>
+                  <th className="py-2.5 px-3">{isHi ? 'उदाहरण' : 'Typical Hazards'}</th>
+                  <th className="py-2.5 px-3">{isHi ? 'SLA समय' : 'Target SLA'}</th>
+                  <th className="py-2.5 px-3">{isHi ? 'एस्केलेशन क्रम' : 'Escalation Path'}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                <tr>
+                  <td className="py-2.5 px-3 font-extrabold text-red-700">{isHi ? 'अति आवश्यक' : 'CRITICAL'}</td>
+                  <td className="py-2.5 px-3 text-slate-600">{isHi ? 'खुला मेनहोल, खुले बिजली के तार, गैस/जल रिसाव' : 'Open manhole, live sparking wires, structural hazard'}</td>
+                  <td className="py-2.5 px-3 font-mono font-extrabold text-red-600">{isHi ? '6 घंटे' : '6 Hours'}</td>
+                  <td className="py-2.5 px-3 text-[11px] text-slate-600">L1 → L2 → L3 → L4</td>
+                </tr>
+                <tr>
+                  <td className="py-2.5 px-3 font-extrabold text-amber-700">{isHi ? 'उच्च' : 'HIGH'}</td>
+                  <td className="py-2.5 px-3 text-slate-600">{isHi ? 'दूषित पेयजल, सीवर ओवरफ्लो, प्रमुख सड़क गड्ढे' : 'Dirty water supply, sewer overflow, major potholes'}</td>
+                  <td className="py-2.5 px-3 font-mono font-extrabold text-amber-600">{isHi ? '24 घंटे' : '24 Hours'}</td>
+                  <td className="py-2.5 px-3 text-[11px] text-slate-600">L1 → L2 → L3 → L4</td>
+                </tr>
+                <tr>
+                  <td className="py-2.5 px-3 font-extrabold text-blue-700">{isHi ? 'मध्यम' : 'MEDIUM'}</td>
+                  <td className="py-2.5 px-3 text-slate-600">{isHi ? 'बंद स्ट्रीट लाइट, कचरे का ढेर, फुटपाथ मरम्मत' : 'Broken streetlight, garbage pile-up, footpath repair'}</td>
+                  <td className="py-2.5 px-3 font-mono font-extrabold text-blue-600">{isHi ? '48 घंटे' : '48 Hours'}</td>
+                  <td className="py-2.5 px-3 text-[11px] text-slate-600">L1 → L2 → L3</td>
+                </tr>
+                <tr>
+                  <td className="py-2.5 px-3 font-extrabold text-slate-700">{isHi ? 'कम' : 'LOW'}</td>
+                  <td className="py-2.5 px-3 text-slate-600">{isHi ? 'पार्क रखरखाव, सामान्य सफाई एवं अन्य अनुरोध' : 'Park upkeep, signage maintenance, general civic requests'}</td>
+                  <td className="py-2.5 px-3 font-mono font-extrabold text-slate-700">{isHi ? '72 घंटे' : '72 Hours'}</td>
+                  <td className="py-2.5 px-3 text-[11px] text-slate-600">L1 → L2</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div className="lg:col-span-5 bg-emerald-50/70 border border-emerald-200 rounded-2xl p-6 shadow-xs flex flex-col justify-between space-y-4">
+          <div className="space-y-3">
+            <div className="flex items-center gap-2 text-emerald-900">
+              <MessageCircle className="w-5 h-5 text-emerald-600" />
+              <h2 className="text-sm font-extrabold uppercase tracking-wider">
+                {isHi ? 'WhatsApp से सीधे शिकायत दर्ज करें' : 'Report Directly via WhatsApp'}
+              </h2>
+            </div>
+            <p className="text-xs text-emerald-900/80 leading-relaxed">
+              {isHi
+                ? 'यदि आप फ़ॉर्म नहीं भरना चाहते (या बुजुर्ग नागरिक हैं), तो सीधे हमारे WhatsApp नंबर पर समस्या का संदेश और फोटो भेजें:'
+                : 'Prefer not to fill a web form? Citizens and seniors can report issues directly on WhatsApp in 3 easy steps:'}
+            </p>
+            <ol className="space-y-2.5 text-xs text-emerald-950 font-medium list-decimal pl-4">
+              <li>
+                {isHi
+                  ? 'आधिकारिक सहायता नंबर +91 83187 68905 पर "नमस्ते" या समस्या का विवरण भेजें।'
+                  : 'Send your issue photo or description to our helpline +91 83187 68905.'}
+              </li>
+              <li>
+                {isHi
+                  ? 'WhatsApp का "Location / स्थान" शेयर करें ताकि सटीक वार्ड अपने आप जुड़ सके।'
+                  : 'Share your WhatsApp Location pin so the exact municipal ward is mapped automatically.'}
+              </li>
+              <li>
+                {isHi
+                  ? 'तुरंत शिकायत नंबर प्राप्त करें और काम पूरा होने पर एक टैप से "हाँ, काम हो गया" या "दोबारा खोलें" चुनें।'
+                  : 'Receive an instant tracking ID and confirm or reopen the repair with 1-tap quick replies.'}
+              </li>
+            </ol>
+          </div>
+          <a
+            href="https://wa.me/918318768905?text=Namaste%20Samadhan%20Setu"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="w-full inline-flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white py-2.5 px-4 rounded-xl font-bold uppercase tracking-wider text-[11px] transition-colors shadow-xs"
+          >
+            <MessageCircle className="w-4 h-4" />
+            <span>{isHi ? 'WhatsApp सहायता खोलें' : 'Open WhatsApp Helpdesk'}</span>
+          </a>
+        </div>
+      </div>
+
+      {/* Policy, Privacy & Accessibility Anchor Sections */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <section id="privacy" className="scroll-mt-24 bg-white border border-[#E5E7EB] rounded-2xl p-5 space-y-2 shadow-xs">
+          <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#0F1B2D] flex items-center gap-1.5">
+            <ShieldCheck className="w-4 h-4 text-[#F4511E]" />
+            {isHi ? 'गोपनीयता नीति' : 'Privacy Policy'}
+          </h3>
+          <p className="text-xs text-slate-600 leading-relaxed">
+            {isHi
+              ? 'नागरिकों के मोबाइल नंबर और OTP को एन्क्रिप्टेड रूप से सुरक्षित रखा जाता है। सार्वजनिक ट्रैकिंग पृष्ठ और सर्वर लॉग्स में व्यक्तिगत फ़ोन नंबर स्वतः मास्क किए जाते हैं।'
+              : 'Citizen phone numbers and OTP records are stored with cryptographic protection. Public tracking pages and server logs automatically redact personal mobile numbers.'}
+          </p>
+        </section>
+
+        <section id="terms" className="scroll-mt-24 bg-white border border-[#E5E7EB] rounded-2xl p-5 space-y-2 shadow-xs">
+          <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#0F1B2D] flex items-center gap-1.5">
+            <ShieldCheck className="w-4 h-4 text-blue-600" />
+            {isHi ? 'उपयोग की शर्तें' : 'Terms of Use'}
+          </h3>
+          <p className="text-xs text-slate-600 leading-relaxed">
+            {isHi
+              ? 'यह पोर्टल वास्तविक नागरिक एवं बुनियादी ढांचे से जुड़ी शिकायतों के निवारण हेतु है। जीवन-घातक आपात स्थितियों में कृपया तुरंत 112, 101 या 108 पर कॉल करें।'
+              : 'This portal is intended for genuine civic and municipal infrastructure grievances. For immediate life-threatening emergencies, always call 112, 101, or 108 first.'}
+          </p>
+        </section>
+
+        <section id="accessibility" className="scroll-mt-24 bg-white border border-[#E5E7EB] rounded-2xl p-5 space-y-2 shadow-xs">
+          <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#0F1B2D] flex items-center gap-1.5">
+            <ShieldCheck className="w-4 h-4 text-emerald-600" />
+            {isHi ? 'सुगम्यता दिशानिर्देश' : 'Accessibility Guidelines'}
+          </h3>
+          <p className="text-xs text-slate-600 leading-relaxed">
+            {isHi
+              ? 'समाधान सेतु सभी आयु वर्गों के लिए सुगम है: ऊपर दिए गए A / A+ / A++ बटन से अक्षर बड़ा करें, उच्च कंट्रास्ट चुनें, आवाज़ से शिकायत बोलें या स्थिति सुनें।'
+              : 'Samadhan Setu is built for all age groups: use the A / A+ / A++ text scaler and high-contrast toggle in the top bar, dictate complaints by voice, or listen to status readouts.'}
+          </p>
+        </section>
       </div>
 
     </div>

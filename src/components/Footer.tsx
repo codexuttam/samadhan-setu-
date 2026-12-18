@@ -18,8 +18,16 @@ export default function Footer({ setPage, language = 'en' }: FooterProps) {
     { id: 'help', label: isHi ? 'सहायता एवं समर्थन' : 'Help & Support' },
   ];
 
+  const openHelpSection = (anchorId: string) => {
+    setPage('help');
+    setTimeout(() => {
+      const el = document.getElementById(anchorId);
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 150);
+  };
+
   return (
-    <footer className="bg-[#0F1B2D] text-white py-16 px-4 sm:px-6 lg:px-8 border-t-4 border-[#F4511E] select-none">
+    <footer className="bg-[#0F1B2D] text-white py-16 px-4 sm:px-6 lg:px-8 border-t-4 border-[#F4511E]">
       <div className="max-w-7xl mx-auto">
         <div className="grid grid-cols-1 md:grid-cols-12 gap-10 md:gap-8">
           
@@ -112,13 +120,13 @@ export default function Footer({ setPage, language = 'en' }: FooterProps) {
               : '© 2026 Samadhan Setu. Municipal Corporation Redressal Infrastructure.'}
           </p>
           <div className="flex gap-6">
-            <button onClick={() => setPage('help')} className="hover:text-white transition-colors">
+            <button type="button" onClick={() => openHelpSection('privacy')} className="hover:text-white transition-colors">
               {isHi ? 'गोपनीयता नीति' : 'Privacy Policy'}
             </button>
-            <button onClick={() => setPage('help')} className="hover:text-white transition-colors">
+            <button type="button" onClick={() => openHelpSection('terms')} className="hover:text-white transition-colors">
               {isHi ? 'उपयोग की शर्तें' : 'Terms of Use'}
             </button>
-            <button onClick={() => setPage('help')} className="hover:text-white transition-colors">
+            <button type="button" onClick={() => openHelpSection('accessibility')} className="hover:text-white transition-colors">
               {isHi ? 'सुगम्यता दिशानिर्देश' : 'Accessibility Guidelines'}
             </button>
           </div>
