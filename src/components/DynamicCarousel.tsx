@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Camera,
   MapPin,
@@ -21,7 +21,10 @@ interface DynamicCarouselProps {
 
 export default function DynamicCarousel({ language = 'en' }: DynamicCarouselProps) {
   const [activeStep, setActiveStep] = useState(0);
-  const [isPaused, setIsPaused] = useState(false);
+  const [isHoverPaused, setIsHoverPaused] = useState(false);
+  const [isManualPaused, setIsManualPaused] = useState(false);
+  const touchStartXRef = useRef<number | null>(null);
+  const isPaused = isHoverPaused || isManualPaused;
 
   const t = {
     en: {
@@ -434,9 +437,28 @@ export default function DynamicCarousel({ language = 'en' }: DynamicCarouselProp
 
   return (
     <div
+      role="region"
+      aria-roledescription="carousel"
+      aria-label={language === 'hi' ? 'समाधान सेतु 4-चरणीय मार्गदर्शिका' : 'Samadhan Setu 4-step guide'}
       className="w-full h-full flex flex-col bg-white overflow-hidden select-none group"
-      onMouseEnter={() => setIsPaused(true)}
-      onMouseLeave={() => setIsPaused(false)}
+      onMouseEnter={() => setIsHoverPaused(true)}
+      onMouseLeave={() => setIsHoverPaused(false)}
+      onTouchStart={(e) => {
+        touchStartXRef.current = e.touches[0]?.clientX ?? null;
+      }}
+      onTouchEnd={(e) => {
+        if (touchStartXRef.current === null) return;
+        const endX = e.changedTouches[0]?.clientX ?? touchStartXRef.current;
+        const delta = touchStartXRef.current - endX;
+        touchStartXRef.current = null;
+        if (Math.abs(delta) > 40) {
+          if (delta > 0) {
+            setActiveStep((prev) => (prev + 1) % stepConfigs.length);
+          } else {
+            setActiveStep((prev) => (prev - 1 + stepConfigs.length) % stepConfigs.length);
+          }
+        }
+      }}
     >
       {/* 1. TOP GRAPHIC PREVIEW CANVAS (Clean without overlapping step text) */}
       <div className="relative flex-1 min-h-[235px] overflow-hidden bg-slate-900">
@@ -456,16 +478,18 @@ export default function DynamicCarousel({ language = 'en' }: DynamicCarouselProp
         {/* Prev / Next Overlay Arrows */}
         <div className="absolute inset-y-0 left-2 right-2 flex items-center justify-between pointer-events-none z-20">
           <button
+            type="button"
             onClick={() => setActiveStep((prev) => (prev - 1 + stepConfigs.length) % stepConfigs.length)}
-            aria-label="Previous step"
-            className="w-8 h-8 rounded-full bg-black/40 hover:bg-black/80 backdrop-blur-md text-white flex items-center justify-center transition-all opacity-0 group-hover:opacity-100 pointer-events-auto border border-white/20 shadow-md"
+            aria-label={language === 'hi' ? 'पिछला चरण' : 'Previous step'}
+            className="w-8 h-8 rounded-full bg-black/45 hover:bg-black/80 backdrop-blur-md text-white flex items-center justify-center transition-all opacity-80 sm:opacity-0 sm:group-hover:opacity-100 pointer-events-auto border border-white/20 shadow-md"
           >
             <ChevronLeft className="w-4 h-4" />
           </button>
           <button
+            type="button"
             onClick={() => setActiveStep((prev) => (prev + 1) % stepConfigs.length)}
-            aria-label="Next step"
-            className="w-8 h-8 rounded-full bg-black/40 hover:bg-black/80 backdrop-blur-md text-white flex items-center justify-center transition-all opacity-0 group-hover:opacity-100 pointer-events-auto border border-white/20 shadow-md"
+            aria-label={language === 'hi' ? 'अगला चरण' : 'Next step'}
+            className="w-8 h-8 rounded-full bg-black/45 hover:bg-black/80 backdrop-blur-md text-white flex items-center justify-center transition-all opacity-80 sm:opacity-0 sm:group-hover:opacity-100 pointer-events-auto border border-white/20 shadow-md"
           >
             <ChevronRight className="w-4 h-4" />
           </button>
@@ -525,10 +549,16 @@ export default function DynamicCarousel({ language = 'en' }: DynamicCarouselProp
             ))}
           </div>
 
-          <span className="text-[10px] font-semibold text-slate-400 flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => setIsManualPaused((prev) => !prev)}
+            aria-pressed={isManualPaused}
+            title={isManualPaused ? (language === 'hi' ? 'ऑटो-प्ले चालू करें' : 'Resume auto-play') : (language === 'hi' ? 'स्लाइड रोकें' : 'Pause slides')}
+            className="text-[10px] font-semibold text-slate-500 hover:text-[#0F1B2D] flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-100 transition-colors"
+          >
             <Clock className="w-3 h-3 text-slate-400" />
             <span>{isPaused ? t.paused : t.autoPlaying}</span>
-          </span>
+          </button>
         </div>
       </div>
     </div>
