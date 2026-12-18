@@ -463,17 +463,63 @@ export default function RaiseComplaintPage({
     else if (data.wardId === 'ward_14') setPincode('110078');
   };
 
+  const MAX_EVIDENCE_FILES = 5;
+  const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024;
+
+  const evidenceUrlsRef = useRef<string[]>([]);
+  useEffect(() => {
+    evidenceUrlsRef.current = evidenceFiles.map((f) => f.url);
+  }, [evidenceFiles]);
+
+  useEffect(() => {
+    return () => {
+      for (const url of evidenceUrlsRef.current) {
+        if (url?.startsWith('blob:')) URL.revokeObjectURL(url);
+      }
+    };
+  }, []);
+
   const handleFileUploadSimulated = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files && e.target.files.length > 0) {
-      const fileList = Array.from(e.target.files).map((file) => ({
+    if (!e.target.files || e.target.files.length === 0) return;
+    const incoming = Array.from(e.target.files);
+    const remainingSlots = MAX_EVIDENCE_FILES - evidenceFiles.length;
+    if (remainingSlots <= 0) {
+      toast.error(isHi ? `अधिकतम ${MAX_EVIDENCE_FILES} फ़ाइलें संलग्न की जा सकती हैं।` : `You can attach up to ${MAX_EVIDENCE_FILES} files.`);
+      e.target.value = '';
+      return;
+    }
+
+    const accepted: Array<{ name: string; size: string; type: string; url: string; file?: File }> = [];
+    for (const file of incoming.slice(0, remainingSlots)) {
+      if (file.size > MAX_FILE_SIZE_BYTES) {
+        toast.error(
+          isHi
+            ? `"${file.name}" 10MB से बड़ा है और छोड़ा गया।`
+            : `"${file.name}" exceeds 10MB limit and was skipped.`,
+        );
+        continue;
+      }
+      accepted.push({
         name: file.name,
         size: (file.size / (1024 * 1024)).toFixed(2) + ' MB',
         type: file.type || 'image/jpeg',
         url: URL.createObjectURL(file),
         file,
-      }));
-      setEvidenceFiles((prev) => [...prev, ...fileList]);
+      });
     }
+
+    if (incoming.length > remainingSlots) {
+      toast(
+        isHi
+          ? `केवल पहले ${remainingSlots} फ़ाइल(ें) जोड़ी गईं (अधिकतम ${MAX_EVIDENCE_FILES})।`
+          : `Only the first ${remainingSlots} file(s) were added (max ${MAX_EVIDENCE_FILES}).`,
+      );
+    }
+
+    if (accepted.length > 0) {
+      setEvidenceFiles((prev) => [...prev, ...accepted]);
+    }
+    e.target.value = '';
   };
 
   const handleSendOtp = async () => {
@@ -1225,6 +1271,7 @@ export default function RaiseComplaintPage({
           <div className="border-2 border-dashed border-slate-200 hover:border-[#F4511E] bg-slate-50 rounded-2xl p-8 text-center transition-all relative">
             <input
               type="file"
+              accept="image/*,video/mp4,application/pdf"
               multiple
               onChange={handleFileUploadSimulated}
               className="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
@@ -1238,43 +1285,57 @@ export default function RaiseComplaintPage({
                   {isHi ? 'फ़ाइल चुनने के लिए क्लिक करें या यहाँ खींचकर छोड़ें' : 'Drag & Drop or Click to browse'}
                 </p>
                 <p className="text-[10px] text-[#64748B]">
-                  {isHi ? 'कुल 25MB तक JPEG, PNG, MP4 फ़ाइलें समर्थित हैं।' : 'Supports JPEG, PNG, MP4 up to 25MB total. (Simulated Uploader)'}
+                  {isHi
+                    ? `अधिकतम ${MAX_EVIDENCE_FILES} फ़ाइलें (प्रत्येक 10MB तक) — JPEG, PNG, MP4, PDF समर्थित।`
+                    : `Up to ${MAX_EVIDENCE_FILES} files (max 10MB each) — JPEG, PNG, MP4, PDF supported.`}
                 </p>
               </div>
             </div>
           </div>
 
-          {/* Uploaded File list */}
+          {/* Uploaded File list with Image Thumbnails */}
           {evidenceFiles.length > 0 && (
             <div className="space-y-2 text-xs">
               <p className="font-bold text-[#0F1B2D] uppercase tracking-wider">
-                {isHi ? `अपलोड की गई फ़ाइलें (${evidenceFiles.length})` : `Uploaded Files (${evidenceFiles.length})`}
+                {isHi
+                  ? `अपलोड के लिए तैयार फ़ाइलें (${evidenceFiles.length}/${MAX_EVIDENCE_FILES})`
+                  : `Staged Evidence Files (${evidenceFiles.length}/${MAX_EVIDENCE_FILES})`}
               </p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 {evidenceFiles.map((file, idx) => (
-                  <div key={idx} className="flex items-center justify-between p-2 bg-slate-50 border border-slate-100 rounded-lg">
-                    <div className="flex items-center gap-2 truncate">
-                      <FileText className="w-4 h-4 text-slate-400 shrink-0" />
-                      <span className="font-medium text-[#0F172A] truncate max-w-[150px]">{file.name}</span>
+                  <div key={idx} className="flex items-center justify-between p-2.5 bg-slate-50 border border-slate-200/80 rounded-xl gap-2.5">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      {file.type.startsWith('image/') && file.url ? (
+                        <img
+                          src={file.url}
+                          alt={file.name}
+                          className="w-10 h-10 rounded-lg object-cover border border-slate-200 shrink-0"
+                        />
+                      ) : (
+                        <div className="w-10 h-10 rounded-lg bg-white border border-slate-200 flex items-center justify-center shrink-0">
+                          <FileText className="w-4 h-4 text-slate-400" />
+                        </div>
+                      )}
+                      <div className="min-w-0">
+                        <span className="font-semibold text-[#0F172A] truncate block max-w-[160px]">{file.name}</span>
+                        <span className="font-mono text-[10px] text-slate-400">{file.size}</span>
+                      </div>
                     </div>
-                    <div className="flex items-center gap-2 font-mono text-[10px] text-slate-400">
-                      <span>{file.size}</span>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setEvidenceFiles((prev) => {
-                            const removed = prev[idx];
-                            if (removed?.url?.startsWith('blob:')) {
-                              URL.revokeObjectURL(removed.url);
-                            }
-                            return prev.filter((_, i) => i !== idx);
-                          })
-                        }
-                        className="text-red-500 hover:underline font-sans font-bold"
-                      >
-                        {isHi ? 'हटाएँ' : 'Remove'}
-                      </button>
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setEvidenceFiles((prev) => {
+                          const removed = prev[idx];
+                          if (removed?.url?.startsWith('blob:')) {
+                            URL.revokeObjectURL(removed.url);
+                          }
+                          return prev.filter((_, i) => i !== idx);
+                        })
+                      }
+                      className="text-red-600 hover:bg-red-50 px-2 py-1 rounded font-sans font-bold text-[10px] shrink-0"
+                    >
+                      {isHi ? 'हटाएँ' : 'Remove'}
+                    </button>
                   </div>
                 ))}
               </div>
