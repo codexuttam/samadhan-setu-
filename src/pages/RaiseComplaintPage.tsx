@@ -213,6 +213,12 @@ export default function RaiseComplaintPage({
   const [isOtpBusy, setIsOtpBusy] = useState(false);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isTriaging, setIsTriaging] = useState(false);
+  const [triageSummary, setTriageSummary] = useState<{
+    priority: string;
+    department?: string;
+    reason?: string;
+  } | null>(null);
   const [successComplaintId, setSuccessComplaintId] = useState<string | null>(null);
   const [submittedComplaint, setSubmittedComplaint] = useState<Complaint | null>(null);
   const [showReceiptModal, setShowReceiptModal] = useState(false);
@@ -275,6 +281,59 @@ export default function RaiseComplaintPage({
       // Ignore storage quota errors
     }
   }, [categoryId, subcategory, title, description, priority, address, city, wardId, pincode, lat, lng, currentStep, successComplaintId]);
+
+  const handleSmartTriage = async () => {
+    const combined = `${title} ${description}`.trim();
+    if (combined.length < 6) {
+      toast(isHi ? 'AI विश्लेषण के लिए कृपया पहले शीर्षक या विवरण लिखें।' : 'Please type a short title or description first for AI triage.');
+      return;
+    }
+    setIsTriaging(true);
+    try {
+      const res = await fetch('/api/ai/triage', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: combined }),
+      });
+      if (!res.ok) throw new Error('Triage failed');
+      const data = await res.json();
+      const prio = String(data.priority || '').toLowerCase();
+      if (['low', 'medium', 'high', 'critical'].includes(prio)) {
+        setPriority(prio as 'low' | 'medium' | 'high' | 'critical');
+      }
+      if (data.suggestedCategory) {
+        const lower = String(data.suggestedCategory).toLowerCase();
+        const mappedCat =
+          (lower.includes('road') || lower.includes('pothole')) ? 'roads_potholes'
+          : (lower.includes('light') || lower.includes('electr')) ? 'street_lights'
+          : (lower.includes('water') || lower.includes('drain') || lower.includes('sewer')) ? 'water_drainage'
+          : (lower.includes('garbage') || lower.includes('sanit')) ? 'garbage_sanitation'
+          : (lower.includes('safety') || lower.includes('hazard') || lower.includes('park')) ? 'public_safety'
+          : '';
+        if (mappedCat) {
+          setCategoryId(mappedCat);
+          const catObj = CATEGORIES.find((c) => c.id === mappedCat);
+          if (catObj && catObj.subcategories.length > 0 && !catObj.subcategories.includes(subcategory)) {
+            setSubcategory(catObj.subcategories[0]);
+          }
+        }
+      }
+      setTriageSummary({
+        priority: prio || priority,
+        department: data.suggestedDepartment,
+        reason: data.urgencyReason,
+      });
+      toast.success(
+        isHi
+          ? `✨ AI प्राथमिकता निर्धारित: ${tPriority(prio || priority, 'hi')}`
+          : `✨ AI detected priority: ${(prio || priority).toUpperCase()}`,
+      );
+    } catch {
+      toast.error(isHi ? 'AI विश्लेषण अभी उपलब्ध नहीं है।' : 'AI triage is temporarily unavailable.');
+    } finally {
+      setIsTriaging(false);
+    }
+  };
 
   const handleClearDraft = () => {
     localStorage.removeItem(DRAFT_STORAGE_KEY);
@@ -774,11 +833,17 @@ export default function RaiseComplaintPage({
 
             {/* Complaint Title */}
             <div className="flex flex-col gap-1.5">
-              <label className="font-bold text-[#0F1B2D] uppercase tracking-wider">
-                {isHi ? 'शिकायत का शीर्षक *' : 'Complaint Title *'}
-              </label>
+              <div className="flex justify-between items-center">
+                <label className="font-bold text-[#0F1B2D] uppercase tracking-wider">
+                  {isHi ? 'शिकायत का शीर्षक *' : 'Complaint Title *'}
+                </label>
+                <span className={`text-[10px] font-mono ${title.trim().length < 5 ? 'text-slate-400' : 'text-emerald-600 font-bold'}`}>
+                  {title.length}/120
+                </span>
+              </div>
               <input
                 type="text"
+                maxLength={120}
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder={isHi ? 'जैसे: DPS स्कूल के मुख्य द्वार के सामने बड़ा खुला गड्ढा' : 'e.g. Huge open pothole opposite DPS school entrance'}
@@ -789,13 +854,26 @@ export default function RaiseComplaintPage({
 
             {/* Description */}
             <div className="flex flex-col gap-1.5">
-              <div className="flex justify-between items-center">
+              <div className="flex flex-wrap justify-between items-center gap-2">
                 <label className="font-bold text-[#0F1B2D] uppercase tracking-wider">
                   {isHi ? 'विस्तृत विवरण *' : 'Detailed Description *'}
                 </label>
                 
-                {/* Voice Dictation AI Interface */}
-                <div className="flex items-center gap-2">
+                {/* Voice Dictation & Smart AI Triage Interface */}
+                <div className="flex items-center gap-2 flex-wrap">
+                  <button
+                    type="button"
+                    onClick={handleSmartTriage}
+                    disabled={isTriaging || (title.trim().length + description.trim().length) < 6}
+                    className="flex items-center gap-1 bg-indigo-50 hover:bg-indigo-100 disabled:opacity-50 border border-indigo-200 text-indigo-700 px-2.5 py-1 rounded text-[10px] font-extrabold uppercase tracking-wider shadow-xs transition-all"
+                  >
+                    {isTriaging ? (
+                      <Loader2 className="w-2.5 h-2.5 animate-spin shrink-0" />
+                    ) : (
+                      <Sparkles className="w-2.5 h-2.5 shrink-0" />
+                    )}
+                    <span>{isHi ? 'AI प्राथमिकता जाँचें' : 'AI Auto-Triage'}</span>
+                  </button>
                   {isTranscribing ? (
                     <span className="flex items-center gap-1.5 text-[10px] text-orange-500 font-extrabold animate-pulse">
                       <span className="w-1.5 h-1.5 rounded-full bg-orange-600 animate-ping" />
@@ -821,6 +899,7 @@ export default function RaiseComplaintPage({
                 </div>
               </div>
               <textarea
+                maxLength={2000}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder={
@@ -832,6 +911,31 @@ export default function RaiseComplaintPage({
                 className="w-full px-3 py-2.5 bg-slate-50 border border-[#E5E7EB] rounded-lg text-xs focus:outline-none focus:border-[#F4511E] text-[#0F172A]"
                 required
               />
+              <div className="flex justify-between items-center text-[10px] text-slate-400">
+                <span>
+                  {description.trim().length < 10
+                    ? isHi ? 'कम से कम 10 अक्षर लिखें' : 'Please enter at least 10 characters'
+                    : isHi ? '✓ पर्याप्त विवरण दर्ज किया गया' : '✓ Clear detail length met'}
+                </span>
+                <span className="font-mono">{description.length}/2000</span>
+              </div>
+
+              {triageSummary && (
+                <div className="bg-indigo-50/80 border border-indigo-200 rounded-xl px-3.5 py-2.5 text-[11px] text-indigo-900 space-y-0.5">
+                  <p className="font-extrabold flex items-center gap-1.5">
+                    <Sparkles className="w-3.5 h-3.5 text-indigo-600" />
+                    {isHi
+                      ? `AI विश्लेषण परिणाम: ${tPriority(triageSummary.priority, 'hi')} प्राथमिकता`
+                      : `AI Triage Result: ${triageSummary.priority.toUpperCase()} Priority`}
+                  </p>
+                  {triageSummary.department && (
+                    <p className="text-indigo-800">
+                      {isHi ? 'सुझाया गया विभाग:' : 'Suggested Department:'} <strong>{triageSummary.department}</strong>
+                    </p>
+                  )}
+                  {triageSummary.reason && <p className="text-indigo-700">{triageSummary.reason}</p>}
+                </div>
+              )}
             </div>
 
             {/* Priority Selector */}
