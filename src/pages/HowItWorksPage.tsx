@@ -1,5 +1,7 @@
-import React from 'react';
-import { FileText, ArrowRight, RefreshCw, CheckCircle2, ShieldCheck } from 'lucide-react';
+import React, { useState } from 'react';
+import { FileText, ArrowRight, RefreshCw, CheckCircle2, ShieldCheck, Clock, Building2, Search } from 'lucide-react';
+import { CATEGORIES, DEPARTMENTS, getDepartmentForCategory, getSLADurationHours } from '../data/mockData';
+import { tCategoryName, tDepartment, tPriority } from '../i18n/translations';
 
 interface HowItWorksPageProps {
   language?: 'en' | 'hi';
@@ -8,6 +10,12 @@ interface HowItWorksPageProps {
 
 export default function HowItWorksPage({ language = 'en', setPage }: HowItWorksPageProps) {
   const isHi = language === 'hi';
+  const [estCategoryId, setEstCategoryId] = useState<string>('roads_potholes');
+  const [estPriority, setEstPriority] = useState<'critical' | 'high' | 'medium' | 'low'>('high');
+
+  const estDeptId = getDepartmentForCategory(estCategoryId);
+  const estDept = DEPARTMENTS.find((d) => d.id === estDeptId);
+  const estSlaHours = getSLADurationHours(estPriority);
 
   const steps = isHi
     ? [
@@ -72,7 +80,7 @@ export default function HowItWorksPage({ language = 'en', setPage }: HowItWorksP
       ];
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-12 select-none text-xs">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-12 text-xs">
       
       {/* Intro Header */}
       <div className="text-center max-w-2xl mx-auto space-y-2">
@@ -110,6 +118,115 @@ export default function HowItWorksPage({ language = 'en', setPage }: HowItWorksP
         ))}
       </div>
 
+      {/* Interactive SLA & Routing Estimator */}
+      <div className="bg-white border border-[#E5E7EB] rounded-2xl p-6 sm:p-8 shadow-xs space-y-6">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-100 pb-4">
+          <div className="space-y-1">
+            <span className="inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-[#F4511E] bg-orange-50 px-2.5 py-1 rounded-full border border-orange-100">
+              <Clock className="w-3 h-3" /> {isHi ? 'लाइव SLA कैलकुलेटर' : 'Interactive SLA Estimator'}
+            </span>
+            <h2 className="text-xl font-extrabold text-[#0F1B2D]">
+              {isHi ? 'जानें आपकी शिकायत किस विभाग में और कितने घंटों में हल होगी' : 'Check Which Department & SLA Applies to Your Issue'}
+            </h2>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              sessionStorage.setItem('preselected_category_id', estCategoryId);
+              setPage?.('raise');
+            }}
+            className="inline-flex items-center justify-center gap-1.5 bg-[#0F1B2D] hover:bg-slate-800 text-white px-4 py-2.5 rounded-lg font-bold uppercase tracking-wider text-[11px] transition-colors shrink-0"
+          >
+            {isHi ? 'इस श्रेणी में शिकायत दर्ज करें' : 'File Under This Category'} <ArrowRight className="w-3.5 h-3.5 text-[#FF6A2A]" />
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <div className="lg:col-span-6 space-y-4">
+            <div className="space-y-1.5">
+              <label className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 block">
+                {isHi ? '1. समस्या श्रेणी चुनें' : '1. Choose Issue Category'}
+              </label>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                {CATEGORIES.map((cat) => (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => setEstCategoryId(cat.id)}
+                    className={`p-2.5 rounded-xl border text-left font-bold text-[11px] transition-all ${
+                      estCategoryId === cat.id
+                        ? 'bg-orange-50 border-[#F4511E] text-[#F4511E] shadow-xs'
+                        : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-white'
+                    }`}
+                  >
+                    {tCategoryName(cat.id, language, cat.name)}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 block">
+                {isHi ? '2. समस्या की गंभीरता (प्राथमिकता)' : '2. Select Urgency Level'}
+              </label>
+              <div className="grid grid-cols-4 gap-2">
+                {(['critical', 'high', 'medium', 'low'] as const).map((prio) => (
+                  <button
+                    key={prio}
+                    type="button"
+                    onClick={() => setEstPriority(prio)}
+                    className={`py-2 px-2 rounded-lg border text-center font-extrabold text-[10px] uppercase tracking-wider transition-all ${
+                      estPriority === prio
+                        ? 'bg-[#0F1B2D] border-[#0F1B2D] text-white'
+                        : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-white'
+                    }`}
+                  >
+                    {tPriority(prio, language)}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <div className="lg:col-span-6 bg-slate-50 border border-slate-200 rounded-xl p-5 grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="bg-white border border-slate-100 rounded-xl p-4 space-y-1">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1">
+                <Building2 className="w-3.5 h-3.5 text-[#F4511E]" />
+                {isHi ? 'उत्तरदायी विभाग' : 'Responsible Bureau'}
+              </span>
+              <p className="font-extrabold text-sm text-[#0F1B2D]">
+                {tDepartment(estDeptId, language, estDept?.name || 'Municipal Division')}
+              </p>
+              <p className="text-[11px] text-slate-500">
+                {isHi ? 'विभाग प्रमुख:' : 'Dept Head:'} {estDept?.headName}
+              </p>
+            </div>
+
+            <div className="bg-white border border-slate-100 rounded-xl p-4 space-y-1">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1">
+                <Clock className="w-3.5 h-3.5 text-emerald-600" />
+                {isHi ? 'गारंटीड SLA समय' : 'Guaranteed SLA Window'}
+              </span>
+              <p className="font-mono font-black text-2xl text-[#F4511E]">
+                {isHi ? `${estSlaHours} घंटे` : `${estSlaHours} Hours`}
+              </p>
+              <p className="text-[11px] text-slate-500">
+                {isHi ? 'समय पार होने पर स्वतः एस्केलेशन' : 'Auto-escalates upon breach'}
+              </p>
+            </div>
+
+            <div className="sm:col-span-2 bg-emerald-50/70 border border-emerald-200 rounded-xl p-3.5 flex items-center gap-3 text-emerald-900">
+              <ShieldCheck className="w-5 h-5 text-emerald-600 shrink-0" />
+              <p className="text-[11px] font-semibold leading-snug">
+                {isHi
+                  ? 'नागरिक सुरक्षा गारंटी: कार्य पूर्ण होने के बाद आपके पास 48 घंटे तक फ़ोटो प्रमाण की जांच करने, संतुष्टि दर्ज करने या शिकायत पुनः खोलने का पूरा अधिकार रहता है।'
+                  : 'Citizen Verification Guarantee: After repair completion, you have a 48-hour window to inspect before/after photos, confirm closure, or 1-click reopen for senior audit.'}
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+
       {/* Bottom confidence block */}
       <div className="bg-[#0F1B2D] text-white rounded-2xl p-8 max-w-4xl mx-auto border-b-4 border-[#F4511E] shadow-xs flex flex-col md:flex-row items-center gap-6 justify-between">
         <div className="space-y-1">
@@ -122,13 +239,23 @@ export default function HowItWorksPage({ language = 'en', setPage }: HowItWorksP
               : 'File a complaint in less than 2 minutes. No mandatory user sign-ups required to report.'}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => setPage?.('raise')}
-          className="flex items-center gap-1.5 bg-[#F4511E] hover:bg-[#FF6A2A] text-white px-6 py-3 rounded-lg font-bold uppercase tracking-wider text-xs shadow-xs transition-all cursor-pointer"
-        >
-          {isHi ? 'शिकायत दर्ज करें' : 'Raise a Complaint'} <ArrowRight className="w-4 h-4" />
-        </button>
+        <div className="flex flex-wrap items-center gap-3 shrink-0">
+          <button
+            type="button"
+            onClick={() => setPage?.('track')}
+            className="flex items-center gap-1.5 bg-white/10 hover:bg-white/20 text-white px-5 py-3 rounded-lg font-bold uppercase tracking-wider text-xs transition-all cursor-pointer"
+          >
+            <Search className="w-4 h-4 text-[#FF6A2A]" />
+            {isHi ? 'शिकायत ट्रैक करें' : 'Track Complaint'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setPage?.('raise')}
+            className="flex items-center gap-1.5 bg-[#F4511E] hover:bg-[#FF6A2A] text-white px-6 py-3 rounded-lg font-bold uppercase tracking-wider text-xs shadow-xs transition-all cursor-pointer"
+          >
+            {isHi ? 'शिकायत दर्ज करें' : 'Raise a Complaint'} <ArrowRight className="w-4 h-4" />
+          </button>
+        </div>
       </div>
 
     </div>
