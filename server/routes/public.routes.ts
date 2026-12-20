@@ -579,7 +579,7 @@ publicRouter.post(
             emailDomain: body.email.split('@')[1] || '',
             receivedAt,
           },
-          ip: req.ip,
+          ipAddress: req.ip ?? null,
         },
       });
     } catch (err) {
@@ -626,7 +626,7 @@ publicRouter.post(
             entityId: ticket.id,
             ticketId: ticket.id,
             metadata: { publicReference: ticket.publicReference, source: 'nearby_dedupe' },
-            ip: req.ip,
+            ipAddress: req.ip ?? null,
           },
         });
         totalUpvotes = await prisma.auditLog.count({
