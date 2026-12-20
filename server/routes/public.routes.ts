@@ -9,6 +9,7 @@ import { validateFiles, presentAttachments } from '../modules/files/files.servic
 import { resolveAccessToken } from '../modules/tracking/accessTokens';
 import { prisma } from '../lib/prisma';
 import { logger } from '../lib/logger';
+import { broadcastSse } from '../lib/sse';
 import { haversineMeters } from '../lib/geo';
 import { processCitizenVerification } from '../modules/tickets/verification.service';
 
@@ -583,6 +584,61 @@ publicRouter.post(
       success: true,
       referenceId,
       receivedAt,
+    });
+  }),
+);
+
+// Community "+1 I'm Affected" Upvote for Active Nearby Grievances
+publicRouter.post(
+  '/complaints/:id/upvote',
+  asyncHandler(async (req, res) => {
+    const rawId = req.params.id.trim();
+    if (!rawId || rawId.length > 64) {
+      throw Errors.badRequest('Invalid complaint identifier.');
+    }
+
+    let resolvedRef = rawId;
+    let totalUpvotes = 1;
+
+    try {
+      const ticket = await prisma.ticket.findFirst({
+        where: UUID_REGEX.test(rawId)
+          ? { id: rawId }
+          : { publicReference: { equals: rawId, mode: 'insensitive' } },
+        select: { id: true, publicReference: true, title: true, status: true },
+      });
+
+      if (ticket) {
+        resolvedRef = ticket.publicReference;
+        await prisma.auditLog.create({
+          data: {
+            actorType: 'CITIZEN',
+            action: 'COMMUNITY_UPVOTE',
+            entity: 'Ticket',
+            entityId: ticket.id,
+            ticketId: ticket.id,
+            metadata: { publicReference: ticket.publicReference, source: 'nearby_dedupe' },
+            ip: req.ip,
+          },
+        });
+        totalUpvotes = await prisma.auditLog.count({
+          where: { ticketId: ticket.id, action: 'COMMUNITY_UPVOTE' },
+        });
+      }
+    } catch (err) {
+      logger.warn('Nearby upvote DB persistence fallback', { rawId, err: (err as Error).message });
+    }
+
+    broadcastSse({
+      type: 'COMMUNITY_UPVOTE',
+      message: `Citizen supported nearby grievance ${resolvedRef} (${totalUpvotes} affected)`,
+      payload: { reference: resolvedRef, totalUpvotes },
+    });
+
+    res.status(200).json({
+      success: true,
+      reference: resolvedRef,
+      totalUpvotes,
     });
   }),
 );

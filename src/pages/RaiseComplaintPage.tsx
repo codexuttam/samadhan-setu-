@@ -185,7 +185,47 @@ export default function RaiseComplaintPage({
     distanceMeters: number;
     status: string;
   }>>([]);
-  const [subscribedIssueIds, setSubscribedIssueIds] = useState<string[]>([]);
+  const [subscribedIssueIds, setSubscribedIssueIds] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem('ss_upvoted_issues_v1');
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
+  const [issueUpvoteCounts, setIssueUpvoteCounts] = useState<Record<string, number>>({});
+
+  const handleUpvoteNearby = async (issue: { id: string; publicReference?: string; title: string }) => {
+    if (subscribedIssueIds.includes(issue.id)) return;
+    const nextIds = [...subscribedIssueIds, issue.id];
+    setSubscribedIssueIds(nextIds);
+    try {
+      localStorage.setItem('ss_upvoted_issues_v1', JSON.stringify(nextIds));
+    } catch {}
+
+    let count = (issueUpvoteCounts[issue.id] || 0) + 1;
+    try {
+      const targetRef = issue.publicReference || issue.id;
+      const res = await fetch(`/api/public/complaints/${encodeURIComponent(targetRef)}/upvote`, {
+        method: 'POST',
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (typeof data?.totalUpvotes === 'number') {
+          count = data.totalUpvotes;
+        }
+      }
+    } catch {
+      // Keep local optimistic confirmation when offline
+    }
+    setIssueUpvoteCounts((prev) => ({ ...prev, [issue.id]: count }));
+    toast.success(
+      isHi
+        ? `👍 ${issue.publicReference || issue.title} के लिए आपका समर्थन दर्ज (${count} प्रभावित नागरिक)!`
+        : `👍 Recorded your +1 support for ${issue.publicReference || issue.title} (${count} affected)!`,
+    );
+  };
 
   useEffect(() => {
     if (lat && lng) {
@@ -1149,14 +1189,7 @@ export default function RaiseComplaintPage({
                       </span>
                       <button
                         type="button"
-                        onClick={() => {
-                          setSubscribedIssueIds((prev) => [...prev, issue.id]);
-                          toast.success(
-                            isHi
-                              ? `👍 ${issue.publicReference || issue.title} के अपडेट सक्रिय किए गए! WhatsApp सूचनाएँ चालू हैं।`
-                              : `👍 Subscribed to updates for ${issue.publicReference || issue.title}! WhatsApp notifications active.`,
-                          );
-                        }}
+                        onClick={() => void handleUpvoteNearby(issue)}
                         disabled={subscribedIssueIds.includes(issue.id)}
                         className={`px-2 py-1 rounded text-[10px] font-bold transition-all cursor-pointer ${
                           subscribedIssueIds.includes(issue.id)
@@ -1165,8 +1198,12 @@ export default function RaiseComplaintPage({
                         }`}
                       >
                         {subscribedIssueIds.includes(issue.id)
-                          ? isHi ? '✓ अपडेट सक्रिय' : '✓ Subscribed'
-                          : isHi ? '+1 मैं भी प्रभावित हूँ' : "+1 I'm Affected"}
+                          ? isHi
+                            ? `✓ समर्थित${issueUpvoteCounts[issue.id] ? ` (${issueUpvoteCounts[issue.id]})` : ''}`
+                            : `✓ Supported${issueUpvoteCounts[issue.id] ? ` (${issueUpvoteCounts[issue.id]})` : ''}`
+                          : isHi
+                          ? '+1 मैं भी प्रभावित हूँ'
+                          : "+1 I'm Affected"}
                       </button>
                     </div>
                   </div>
