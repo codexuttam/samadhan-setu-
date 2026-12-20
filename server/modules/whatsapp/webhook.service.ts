@@ -1,8 +1,10 @@
 import type { DeliveryStatus } from '@prisma/client';
+import crypto from 'node:crypto';
 import { prisma, withTx } from '../../lib/prisma';
-import { logger } from '../../lib/logger';
+import { logger, maskPhone } from '../../lib/logger';
 import { broadcastSse } from '../../lib/sse';
 import { config } from '../../config';
+import { phoneHash, safeEqual } from '../../lib/crypto';
 import { whatsapp } from './provider';
 import { createNotification } from '../notifications/notifications.service';
 
@@ -62,8 +64,11 @@ const STATUS_MAP: Record<string, DeliveryStatus> = {
  * Validates Meta verification handshake (GET request).
  */
 export function handleWebhookVerification(mode?: string, token?: string, challenge?: string): string | null {
-  const verifyToken = config.WHATSAPP_WEBHOOK_VERIFY_TOKEN || 'samadhan_setu_verify_token';
-  if (mode === 'subscribe' && token === verifyToken && challenge) {
+  const verifyToken = config.WHATSAPP_WEBHOOK_VERIFY_TOKEN || (config.isProd ? '' : 'samadhan_setu_verify_token');
+  if (!verifyToken || !token || !challenge || mode !== 'subscribe') {
+    return null;
+  }
+  if (safeEqual(token, verifyToken)) {
     logger.info('WhatsApp webhook successfully verified with Meta');
     return challenge;
   }
@@ -74,15 +79,18 @@ export function handleWebhookVerification(mode?: string, token?: string, challen
  * Validates the HMAC-SHA256 signature from Meta (X-Hub-Signature-256).
  */
 export function verifySignature(rawBody?: Buffer, signatureHeader?: string): boolean {
-  if (!config.isProd && !config.WHATSAPP_META_APP_SECRET) {
-    // In dev mode without configured app secret, allow testing
-    return true;
+  if (!config.WHATSAPP_META_APP_SECRET) {
+    // Only allow unsigned webhooks in non-production environments without an app secret
+    return !config.isProd;
   }
   if (!rawBody || !signatureHeader) return false;
   if (whatsapp.verifyWebhookSignature) {
     return whatsapp.verifyWebhookSignature(rawBody, signatureHeader);
   }
-  return true;
+  const expected =
+    'sha256=' +
+    crypto.createHmac('sha256', config.WHATSAPP_META_APP_SECRET).update(rawBody).digest('hex');
+  return safeEqual(signatureHeader, expected);
 }
 
 /**
@@ -138,7 +146,7 @@ export async function processWebhookEvents(payload: MetaWebhookPayload) {
         for (const msg of val.messages) {
           processedMessages++;
           logger.info('Inbound WhatsApp message received', {
-            from: msg.from,
+            from: maskPhone(msg.from),
             type: msg.type,
             text: msg.text?.body,
             buttonPayload: msg.button?.payload || msg.interactive?.button_reply?.id,
@@ -148,7 +156,7 @@ export async function processWebhookEvents(payload: MetaWebhookPayload) {
             await handleInboundInteractiveAction(msg);
           } catch (err) {
             logger.error('Failed to process inbound WhatsApp interactive message', {
-              from: msg.from,
+              from: maskPhone(msg.from),
               error: (err as Error).message,
             });
           }
@@ -172,15 +180,27 @@ export async function handleInboundInteractiveAction(msg: MetaWebhookMessage) {
   if (!payload || !fromPhone) return;
 
   const targetPhone = fromPhone.startsWith('+') ? fromPhone : `+${fromPhone}`;
+  const senderPhoneHash = phoneHash(targetPhone);
 
   // 1. Quick Reply: Citizen confirms issue is RESOLVED
   if (payload.startsWith('RESOLVE_') || payload.startsWith('VERIFY_RESOLVED_') || payload.toUpperCase() === 'RESOLVED') {
-    const ref = payload.replace(/^(RESOLVE_|VERIFY_RESOLVED_)/, '').trim();
+    const ref = payload.replace(/^(RESOLVE_|VERIFY_RESOLVED_)/, '').trim().toUpperCase();
+    // Require explicit ticket reference — never match an arbitrary ticket with `where: undefined`
+    if (!/^SS-\d{4}-\d{4,8}$/.test(ref)) {
+      logger.warn('Ignoring WhatsApp resolve action without valid ticket reference', { from: maskPhone(targetPhone) });
+      return;
+    }
     const ticket = await prisma.ticket.findFirst({
-      where: ref.startsWith('SS-') ? { publicReference: ref } : undefined,
+      where: { publicReference: ref },
+      include: { contact: { select: { phoneHash: true } } },
     });
 
-    if (ticket && ticket.status === 'AWAITING_CITIZEN_VERIFICATION') {
+    if (
+      ticket &&
+      ticket.status === 'AWAITING_CITIZEN_VERIFICATION' &&
+      ticket.contact?.phoneHash &&
+      safeEqual(ticket.contact.phoneHash, senderPhoneHash)
+    ) {
       await withTx(async (tx) => {
         await tx.ticket.update({
           where: { id: ticket.id, version: ticket.version },
@@ -223,12 +243,23 @@ export async function handleInboundInteractiveAction(msg: MetaWebhookMessage) {
 
   // 2. Quick Reply: Citizen rejects resolution (REOPEN & ESCALATE)
   if (payload.startsWith('REOPEN_') || payload.startsWith('VERIFY_REOPEN_') || payload.toUpperCase() === 'REOPEN') {
-    const ref = payload.replace(/^(REOPEN_|VERIFY_REOPEN_)/, '').trim();
+    const ref = payload.replace(/^(REOPEN_|VERIFY_REOPEN_)/, '').trim().toUpperCase();
+    // Require explicit ticket reference — never match an arbitrary ticket with `where: undefined`
+    if (!/^SS-\d{4}-\d{4,8}$/.test(ref)) {
+      logger.warn('Ignoring WhatsApp reopen action without valid ticket reference', { from: maskPhone(targetPhone) });
+      return;
+    }
     const ticket = await prisma.ticket.findFirst({
-      where: ref.startsWith('SS-') ? { publicReference: ref } : undefined,
+      where: { publicReference: ref },
+      include: { contact: { select: { phoneHash: true } } },
     });
 
-    if (ticket && ticket.status === 'AWAITING_CITIZEN_VERIFICATION') {
+    if (
+      ticket &&
+      ticket.status === 'AWAITING_CITIZEN_VERIFICATION' &&
+      ticket.contact?.phoneHash &&
+      safeEqual(ticket.contact.phoneHash, senderPhoneHash)
+    ) {
       await withTx(async (tx) => {
         await tx.ticket.update({
           where: { id: ticket.id, version: ticket.version },
@@ -368,7 +399,7 @@ export async function handleInboundInteractiveAction(msg: MetaWebhookMessage) {
   });
 
   logger.info('WhatsApp inbound grievance registered and confirmation dispatched', {
-    phone: targetPhone,
+    phone: maskPhone(targetPhone),
     reference: newRef,
     hasLocation,
   });
