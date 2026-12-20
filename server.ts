@@ -8,12 +8,13 @@ import { createServer as createViteServer } from 'vite';
 import { z } from 'zod';
 
 import { config } from './server/config';
-import { errorHandler, parse } from './server/lib/errors';
+import { errorHandler, Errors, parse } from './server/lib/errors';
 import { attachRequestId, apiNotFoundHandler } from './server/lib/requestId';
 import { logger } from './server/lib/logger';
 import { prisma } from './server/lib/prisma';
 import { sseHandler, closeSseClients } from './server/lib/sse';
-import { authenticate } from './server/modules/authority/auth.service';
+import { authenticate, csrfProtect } from './server/modules/authority/auth.service';
+import { inScope } from './server/modules/authority/rbac';
 import { initQueue, closeQueue } from './server/modules/queue/queue';
 import { registerNotificationWorkers } from './server/modules/notifications/notifications.service';
 import { registerFileWorkers, localStorage } from './server/modules/files/files.service';
@@ -157,6 +158,24 @@ const aiLimiter = rateLimit({
 app.use('/api/transcribe', aiLimiter);
 app.use('/api/ai', aiLimiter);
 
+const complaintSubmitLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 15,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: { code: 'TOO_MANY_REQUESTS', message: 'Too many complaints submitted from this IP. Please try again shortly.' } },
+});
+app.post('/api/public/complaints', complaintSubmitLimiter);
+
+const upvoteLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: { code: 'TOO_MANY_REQUESTS', message: 'Too many support actions from this IP. Please try again shortly.' } },
+});
+app.post('/api/public/complaints/:id/upvote', upvoteLimiter);
+
 // API Routes
 app.use('/api/public', publicRouter);
 app.use('/api/authority', authorityRouter);
@@ -166,11 +185,15 @@ app.use('/api/whatsapp', whatsappRouter);
 // AI Voice-to-Text Transcription & Triage API
 app.post('/api/transcribe', async (req, res, next) => {
   try {
-    const { audioData, mimeType, language } = req.body;
-    if (!audioData) {
-      return res.status(400).json({ error: 'audioData base64 string is required' });
-    }
-    const result = await transcribeAudio(audioData, mimeType, language);
+    const body = parse(
+      z.object({
+        audioData: z.string().min(1).max(8_000_000),
+        mimeType: z.string().max(80).optional(),
+        language: z.enum(['en', 'hi']).optional(),
+      }),
+      req.body,
+    );
+    const result = await transcribeAudio(body.audioData, body.mimeType, body.language);
     res.json(result);
   } catch (err) {
     next(err);
@@ -179,11 +202,13 @@ app.post('/api/transcribe', async (req, res, next) => {
 
 app.post('/api/ai/triage', async (req, res, next) => {
   try {
-    const { text } = req.body;
-    if (!text) {
-      return res.status(400).json({ error: 'text is required' });
-    }
-    const result = await triageComplaint(text);
+    const body = parse(
+      z.object({
+        text: z.string().trim().min(1).max(2000),
+      }),
+      req.body,
+    );
+    const result = await triageComplaint(body.text);
     res.json(result);
   } catch (err) {
     next(err);
@@ -192,12 +217,12 @@ app.post('/api/ai/triage', async (req, res, next) => {
 
 const inlineImageSchema = z
   .object({
-    data: z.string().min(1),
+    data: z.string().min(1).max(8_000_000),
     mimeType: z.string().regex(/^image\//, 'mimeType must be an image/* type'),
   })
   .optional();
 
-app.post('/api/ai/verify-resolution', authenticate, async (req, res, next) => {
+app.post('/api/ai/verify-resolution', authenticate, csrfProtect, async (req, res, next) => {
   try {
     const body = parse(
       z.object({
@@ -210,6 +235,16 @@ app.post('/api/ai/verify-resolution', authenticate, async (req, res, next) => {
       }),
       req.body,
     );
+    if (body.ticketId && req.authUser) {
+      const ticket = await prisma.ticket.findUnique({
+        where: { id: body.ticketId },
+        select: { departmentId: true, zoneId: true, wardId: true },
+      });
+      if (!ticket) return next(Errors.notFound('Ticket'));
+      if (!inScope(req.authUser, ticket)) {
+        return next(Errors.forbidden('This complaint is outside your assigned ward, zone, or department.'));
+      }
+    }
     const result = await verifyResolutionEvidence({
       ticketId: body.ticketId,
       issueDescription: body.issueDescription || 'Civic infrastructure repair',
@@ -227,15 +262,31 @@ app.post('/api/ai/verify-resolution', authenticate, async (req, res, next) => {
 // AI Civic Concierge Chat API ("Samadhan Sahayak")
 app.post('/api/ai/chat', async (req, res, next) => {
   try {
-    const { messages, message, language } = req.body;
-    if (!message && (!messages || messages.length === 0)) {
-      return res.status(400).json({ error: 'message or messages required' });
+    const body = parse(
+      z.object({
+        messages: z
+          .array(
+            z.object({
+              role: z.enum(['user', 'assistant']),
+              content: z.string().max(2000),
+            }),
+          )
+          .max(20)
+          .optional(),
+        message: z.string().trim().min(1).max(2000).optional(),
+        language: z.enum(['en', 'hi']).optional(),
+      }),
+      req.body,
+    );
+    const messages = body.messages || [];
+    if (!body.message && messages.length === 0) {
+      return next(Errors.badRequest('message or messages required'));
     }
-    const currentMessage = message || messages[messages.length - 1]?.content || '';
+    const currentMessage = body.message || messages[messages.length - 1]?.content || '';
     const result = await chatCivicConcierge({
-      messages: messages || [],
+      messages,
       message: currentMessage,
-      language,
+      language: body.language,
     });
     res.json(result);
   } catch (err) {
