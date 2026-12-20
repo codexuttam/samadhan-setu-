@@ -84,11 +84,30 @@ export async function login(email: string, password: string, req: Request, res: 
 }
 
 export async function completeMfa(mfaToken: string, code: string, req: Request, res: Response) {
+  const s = await getSettings();
   const p = verifyPayload<{ u: string; p: string }>(mfaToken, config.SESSION_SECRET);
   if (!p || p.p !== 'mfa') throw new AppError(401, 'MFA_EXPIRED', 'Your sign-in session expired. Please sign in again.');
   const user = await prisma.authorityUser.findUnique({ where: { id: p.u }, include: { role: true } });
   if (!user?.totpSecretEnc || user.status !== 'ACTIVE') throw INVALID_LOGIN();
-  if (!authenticator.check(code, decrypt(user.totpSecretEnc))) throw new AppError(401, 'MFA_INVALID', 'The authentication code is incorrect.');
+  if (user.lockedUntil && user.lockedUntil > new Date()) throw INVALID_LOGIN();
+  if (!authenticator.check(code, decrypt(user.totpSecretEnc))) {
+    const failed = user.failedLoginCount + 1;
+    const lock = failed >= s.auth.maxFailedLogins;
+    await prisma.authorityUser.update({
+      where: { id: user.id },
+      data: {
+        failedLoginCount: lock ? 0 : failed,
+        lockedUntil: lock ? new Date(Date.now() + s.auth.lockoutMinutes * 60_000) : undefined,
+      },
+    });
+    await audit({
+      actor: { type: 'AUTHORITY', id: user.id, role: user.role.code },
+      action: 'LOGIN_FAILED',
+      ip: req.ip,
+      metadata: { mfa: true, locked: lock },
+    });
+    throw new AppError(401, 'MFA_INVALID', 'The authentication code is incorrect.');
+  }
   const csrfToken = await createSession(user.id, req, res);
   await audit({ actor: { type: 'AUTHORITY', id: user.id, role: user.role.code }, action: 'LOGIN', ip: req.ip, metadata: { mfa: true } });
   return { csrfToken };
@@ -97,7 +116,7 @@ export async function completeMfa(mfaToken: string, code: string, req: Request, 
 export async function logout(req: Request, res: Response) {
   const raw = req.cookies?.[SESSION_COOKIE];
   if (raw) await prisma.authoritySession.updateMany({ where: { tokenHash: sha256(raw) }, data: { revokedAt: new Date() } });
-  res.clearCookie(SESSION_COOKIE, { path: '/' });
+  res.clearCookie(SESSION_COOKIE, { httpOnly: true, secure: config.isProd, sameSite: 'strict', path: '/' });
   if (req.authUser) await audit({ actor: { type: 'AUTHORITY', id: req.authUser.id, role: req.authUser.roleCode }, action: 'LOGOUT', ip: req.ip });
 }
 
@@ -171,7 +190,11 @@ export async function activateAccount(rawToken: string, password: string, ip?: s
   if (!t || t.usedAt || t.expiresAt < new Date() || t.user.status === 'SUSPENDED') throw Errors.linkInvalid();
   await prisma.$transaction([
     prisma.accountActivationToken.update({ where: { id: t.id }, data: { usedAt: new Date() } }),
-    prisma.authorityUser.update({ where: { id: t.userId }, data: { passwordHash: await hashPassword(password), status: 'ACTIVE' } }),
+    prisma.authoritySession.updateMany({ where: { userId: t.userId, revokedAt: null }, data: { revokedAt: new Date() } }),
+    prisma.authorityUser.update({
+      where: { id: t.userId },
+      data: { passwordHash: await hashPassword(password), status: 'ACTIVE', failedLoginCount: 0, lockedUntil: null },
+    }),
   ]);
   await audit({ actor: { type: 'AUTHORITY', id: t.userId, role: t.user.role.code }, action: 'ACCOUNT_ACTIVATED', ip });
 }
