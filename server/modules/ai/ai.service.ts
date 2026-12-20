@@ -3,6 +3,7 @@ import { logger } from '../../lib/logger';
 import { prisma } from '../../lib/prisma';
 import { storage } from '../files/files.service';
 
+const GEMINI_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent';
 const GEMINI_TIMEOUT_MS = 12_000;
 
 async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs = GEMINI_TIMEOUT_MS): Promise<Response> {
@@ -43,7 +44,7 @@ export async function transcribeAudio(
 
   if (apiKey) {
     try {
-      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`;
+      const endpoint = GEMINI_ENDPOINT;
 
       const systemPrompt = `You are an AI assistant for Samadhan Setu, a civic grievance portal in India.
 Your task:
@@ -62,7 +63,7 @@ Respond strictly with valid JSON with these keys:
 
       const response = await fetchWithTimeout(endpoint, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
         body: JSON.stringify({
           contents: [
             {
@@ -195,7 +196,7 @@ export async function triageComplaint(text: string): Promise<TriageResult> {
 
   if (apiKey && text.trim()) {
     try {
-      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`;
+      const endpoint = GEMINI_ENDPOINT;
       const prompt = `You are a civic grievance triage classifier for Samadhan Setu (India).
 Analyze the complaint (which may be in English, Hindi, or Hinglish) and respond strictly with JSON:
 {
@@ -209,7 +210,7 @@ Complaint: "${text.slice(0, 1500)}"`;
 
       const response = await fetchWithTimeout(endpoint, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
         body: JSON.stringify({
           contents: [{ role: 'user', parts: [{ text: prompt }] }],
           generationConfig: { temperature: 0.1, responseMimeType: 'application/json' },
@@ -287,11 +288,11 @@ export async function verifyResolutionEvidence(params: {
 
   if (apiKey && (beforeImg || afterImg)) {
     try {
-      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`;
+      const endpoint = GEMINI_ENDPOINT;
 
       const prompt = `You are a municipal civil engineering auditor for Samadhan Setu.
 A field officer has marked the following civic complaint as resolved:
-Issue: "${params.issueDescription}".
+Issue: "${params.issueDescription.slice(0, 1500)}".
 
 Inspect the attached before/after photo evidence carefully:
 1. Does the repair genuinely address the cited problem?
@@ -319,7 +320,7 @@ Respond strictly as JSON:
 
       const response = await fetchWithTimeout(endpoint, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
         body: JSON.stringify({
           contents: [{ role: 'user', parts }],
           generationConfig: { temperature: 0.2, responseMimeType: 'application/json' },
@@ -385,7 +386,7 @@ export async function chatCivicConcierge(params: {
 
   if (apiKey) {
     try {
-      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`;
+      const endpoint = GEMINI_ENDPOINT;
 
       const systemPrompt = `You are "Samadhan Sahayak (समाधान सहायक)", the official AI Civic Concierge for Samadhan Setu, a municipal grievance platform in India (Delhi/NCR and pan-India municipalities).
 Your duties:
@@ -421,17 +422,17 @@ Respond strictly as JSON:
       const conversationContents = [
         ...messages.slice(-6).map((m) => ({
           role: m.role === 'assistant' ? 'model' : 'user',
-          parts: [{ text: m.content }],
+          parts: [{ text: m.content.slice(0, 1500) }],
         })),
         {
           role: 'user',
-          parts: [{ text: `System instruction: ${systemPrompt}\n\nCitizen Query: "${message}"` }],
+          parts: [{ text: `System instruction: ${systemPrompt}\n\nCitizen Query: "${message.slice(0, 1500)}"` }],
         },
       ];
 
       const response = await fetchWithTimeout(endpoint, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
         body: JSON.stringify({
           contents: conversationContents,
           generationConfig: {
