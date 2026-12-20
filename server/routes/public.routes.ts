@@ -91,8 +91,9 @@ publicRouter.get(
         })),
         hotspots: hotspots.map((h) => ({
           publicReference: h.publicReference,
-          latitude: h.latitude,
-          longitude: h.longitude,
+          // Coarsen public map coordinates in production (~110m grid) to avoid pinpointing homes
+          latitude: config.isProd && h.latitude != null ? Number(h.latitude.toFixed(3)) : h.latitude,
+          longitude: config.isProd && h.longitude != null ? Number(h.longitude.toFixed(3)) : h.longitude,
           priority: h.priority,
           area: h.area,
           category: h.category.name,

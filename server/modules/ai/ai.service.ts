@@ -1,4 +1,4 @@
-import { config } from '../../config';
+import '../../config';
 import { logger } from '../../lib/logger';
 import { prisma } from '../../lib/prisma';
 import { storage } from '../files/files.service';
@@ -40,7 +40,7 @@ export async function transcribeAudio(
   mimeType: string = 'audio/webm',
   language?: string,
 ): Promise<TranscribeResult> {
-  const apiKey = config.GEMINI_API_KEY || process.env.GEMINI_API_KEY;
+  const apiKey = process.env.GEMINI_API_KEY;
 
   if (apiKey) {
     try {
@@ -192,7 +192,7 @@ function ruleBasedTriage(text: string): TriageResult {
  * across English, Hindi, and Hinglish.
  */
 export async function triageComplaint(text: string): Promise<TriageResult> {
-  const apiKey = config.GEMINI_API_KEY || process.env.GEMINI_API_KEY;
+  const apiKey = process.env.GEMINI_API_KEY;
 
   if (apiKey && text.trim()) {
     try {
@@ -279,7 +279,7 @@ export async function verifyResolutionEvidence(params: {
   beforeImageBase64?: ImageInlineInput;
   afterImageBase64?: ImageInlineInput;
 }): Promise<ResolutionVerificationResult> {
-  const apiKey = config.GEMINI_API_KEY || process.env.GEMINI_API_KEY;
+  const apiKey = process.env.GEMINI_API_KEY;
 
   const beforeImg =
     params.beforeImageBase64 ?? (params.ticketId ? await loadTicketImagePart(params.ticketId, 'CITIZEN_EVIDENCE') : null);
@@ -381,7 +381,7 @@ export async function chatCivicConcierge(params: {
   message: string;
   language?: string;
 }): Promise<ConciergeChatResult> {
-  const apiKey = config.GEMINI_API_KEY || process.env.GEMINI_API_KEY;
+  const apiKey = process.env.GEMINI_API_KEY;
   const { message, messages = [] } = params;
 
   if (apiKey) {
