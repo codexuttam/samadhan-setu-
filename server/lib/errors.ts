@@ -39,29 +39,61 @@ export function parse<T>(schema: ZodSchema<T>, data: unknown): T {
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 export function errorHandler(err: unknown, req: Request, res: Response, _next: NextFunction) {
+  const requestId = (req as Request & { requestId?: string }).requestId;
+  const withReqId = <T extends Record<string, unknown>>(payload: T) => (requestId ? { ...payload, requestId } : payload);
+
   if (err instanceof AppError) {
-    return res.status(err.status).json({ error: { code: err.code, message: err.message, details: err.details } });
+    return res.status(err.status).json({ error: withReqId({ code: err.code, message: err.message, details: err.details }) });
   }
   if (err instanceof ZodError) {
-    return res.status(400).json({ error: { code: 'BAD_REQUEST', message: 'Some fields are missing or invalid.' } });
-  }
-  const e = err as { code?: string; type?: string; message?: string };
-  if (e?.code === 'LIMIT_FILE_SIZE') {
-    return res.status(413).json({ error: { code: 'FILE_TOO_LARGE', message: 'One of the files is too large.' } });
-  }
-  if (e?.type === 'entity.too.large') {
-    return res.status(413).json({ error: { code: 'PAYLOAD_TOO_LARGE', message: 'The request is too large.' } });
-  }
-  if (isDbConnectivityError(err)) {
-    logger.warn('Database connectivity error on request', { path: req.path });
-    return res.status(503).json({
-      error: {
-        code: 'DATABASE_UNAVAILABLE',
-        message: 'The database is temporarily unavailable. Please try again shortly.',
-      },
+    return res.status(400).json({
+      error: withReqId({
+        code: 'BAD_REQUEST',
+        message: 'Some fields are missing or invalid.',
+        details: err.issues.map((i) => ({ field: i.path.join('.'), message: i.message })),
+      }),
     });
   }
-  logger.error('Unhandled error', { path: req.path, err: err as Error });
+  const e = err as { code?: string; type?: string; message?: string; name?: string };
+  if (e?.type === 'entity.parse.failed') {
+    return res.status(400).json({
+      error: withReqId({ code: 'INVALID_JSON', message: 'Malformed JSON request body.' }),
+    });
+  }
+  if (e?.code === 'LIMIT_FILE_SIZE') {
+    return res.status(413).json({ error: withReqId({ code: 'FILE_TOO_LARGE', message: 'One of the files is too large.' }) });
+  }
+  if (e?.code === 'LIMIT_FILE_COUNT' || e?.code === 'LIMIT_UNEXPECTED_FILE') {
+    return res.status(400).json({
+      error: withReqId({ code: 'TOO_MANY_FILES', message: 'Too many files uploaded or unexpected upload field.' }),
+    });
+  }
+  if (e?.type === 'entity.too.large') {
+    return res.status(413).json({ error: withReqId({ code: 'PAYLOAD_TOO_LARGE', message: 'The request is too large.' }) });
+  }
+  if (e?.code === 'P2002') {
+    return res.status(409).json({
+      error: withReqId({ code: 'CONFLICT', message: 'A duplicate record already exists.' }),
+    });
+  }
+  if (e?.code === 'P2025') {
+    return res.status(409).json({
+      error: withReqId({
+        code: 'CONFLICT',
+        message: 'The record was not found or was modified concurrently. Please refresh and try again.',
+      }),
+    });
+  }
+  if (isDbConnectivityError(err)) {
+    logger.warn('Database connectivity error on request', { path: req.path, requestId });
+    return res.status(503).json({
+      error: withReqId({
+        code: 'DATABASE_UNAVAILABLE',
+        message: 'The database is temporarily unavailable. Please try again shortly.',
+      }),
+    });
+  }
+  logger.error('Unhandled error', { path: req.path, requestId, err: err as Error });
   // Never leak internal/DB errors
-  res.status(500).json({ error: { code: 'INTERNAL', message: 'Something went wrong. Please try again.' } });
+  res.status(500).json({ error: withReqId({ code: 'INTERNAL', message: 'Something went wrong. Please try again.' }) });
 }
