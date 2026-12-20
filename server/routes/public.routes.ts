@@ -150,12 +150,16 @@ publicRouter.get(
           : { category: { code: categoryId } }
         : {};
 
-      // Query active non-terminal tickets with coordinates
+      // Bounding box (~670m latitude / ~750m longitude around target) prevents missing nearby tickets beyond take()
+      const latDelta = 0.006;
+      const lngDelta = 0.006 / Math.max(0.2, Math.cos((lat * Math.PI) / 180));
+
+      // Query active non-terminal tickets inside the bounding box
       const activeTickets = await prisma.ticket.findMany({
         where: {
           status: { in: ['SUBMITTED', 'ASSIGNED', 'ACCEPTED', 'INSPECTION', 'IN_PROGRESS', 'REOPENED', 'ESCALATED'] },
-          latitude: { not: null },
-          longitude: { not: null },
+          latitude: { gte: lat - latDelta, lte: lat + latDelta },
+          longitude: { gte: lng - lngDelta, lte: lng + lngDelta },
           ...categoryFilter,
         },
         select: {
@@ -170,7 +174,8 @@ publicRouter.get(
           category: { select: { name: true } },
           createdAt: true,
         },
-        take: 20,
+        orderBy: { createdAt: 'desc' },
+        take: 100,
       });
 
       // Haversine distance filter in meters (~500m)
@@ -593,12 +598,13 @@ publicRouter.post(
   '/complaints/:id/upvote',
   asyncHandler(async (req, res) => {
     const rawId = req.params.id.trim();
-    if (!rawId || rawId.length > 64) {
+    if (!rawId || rawId.length > 64 || !/^[A-Za-z0-9_-]+$/.test(rawId)) {
       throw Errors.badRequest('Invalid complaint identifier.');
     }
 
     let resolvedRef = rawId;
     let totalUpvotes = 1;
+    let foundInDb = false;
 
     try {
       const ticket = await prisma.ticket.findFirst({
@@ -609,6 +615,7 @@ publicRouter.post(
       });
 
       if (ticket) {
+        foundInDb = true;
         resolvedRef = ticket.publicReference;
         await prisma.auditLog.create({
           data: {
@@ -629,11 +636,15 @@ publicRouter.post(
       logger.warn('Nearby upvote DB persistence fallback', { rawId, err: (err as Error).message });
     }
 
-    broadcastSse({
-      type: 'COMMUNITY_UPVOTE',
-      message: `Citizen supported nearby grievance ${resolvedRef} (${totalUpvotes} affected)`,
-      payload: { reference: resolvedRef, totalUpvotes },
-    });
+    if (foundInDb) {
+      broadcastSse({
+        type: 'COMMUNITY_UPVOTE',
+        message: `Citizen supported nearby grievance ${resolvedRef} (${totalUpvotes} affected)`,
+        payload: { reference: resolvedRef, totalUpvotes },
+      });
+    } else if (config.isProd) {
+      throw Errors.notFound('Complaint');
+    }
 
     res.status(200).json({
       success: true,
