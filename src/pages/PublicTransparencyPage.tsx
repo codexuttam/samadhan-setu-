@@ -128,7 +128,7 @@ export default function PublicTransparencyPage({
   const handleExportOpenDataCsv = () => {
     const esc = (v: string | number) => {
       const s = String(v ?? '');
-      const safe = /^[=+\-@]/.test(s) ? `'${s}` : s;
+      const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
       return `"${safe.replace(/"/g, '""')}"`;
     };
     const headers = isHi

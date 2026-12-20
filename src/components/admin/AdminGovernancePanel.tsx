@@ -188,7 +188,7 @@ export default function AdminGovernancePanel({
     }
     const esc = (v: unknown) => {
       const s = String(v ?? '');
-      const safe = /^[=+\-@]/.test(s) ? `'${s}` : s;
+      const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
       return `"${safe.replace(/"/g, '""')}"`;
     };
     const headers = ['Timestamp', 'Actor Type', 'Actor Role', 'Action', 'Entity', 'Ticket / Entity ID', 'Metadata'];

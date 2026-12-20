@@ -334,7 +334,7 @@ export default function AdminDashboard({
     }
     const escapeCell = (v: string | number) => {
       const str = String(v ?? '');
-      const safe = /^[=+\-@]/.test(str) ? `'${str}` : str;
+      const safe = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
       return `"${safe.replace(/"/g, '""')}"`;
     };
     const headers = isHi
@@ -1797,7 +1797,7 @@ export default function AdminDashboard({
         const handleExportScorecard = () => {
           const escapeCell = (v: string | number) => {
             const str = String(v ?? '');
-            const safe = /^[=+\-@]/.test(str) ? `'${str}` : str;
+            const safe = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
             return `"${safe.replace(/"/g, '""')}"`;
           };
           const headers = isHi

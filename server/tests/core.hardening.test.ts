@@ -12,6 +12,7 @@ import { redactString } from '../lib/logger';
 import { attachRequestId, apiNotFoundHandler } from '../lib/requestId';
 import { supportInquirySchema, DEFAULT_PUBLIC_SLA_RULES } from '../routes/public.routes';
 import { broadcastPreviewQuerySchema } from '../routes/authority.routes';
+import { buildTargetFilter } from '../modules/broadcast/broadcast.service';
 
 function makeUser(overrides: Partial<AuthUser> = {}): AuthUser {
   return {
@@ -480,8 +481,24 @@ async function runTests() {
   assert.equal(clientB.isEnded(), true);
   console.log('✓ Test 17 Passed: SSE streams deliver unified message frames and clean up disconnected clients.\n');
 
+  // 18. Broadcast target filter never widens scope on misconfigured accounts with null IDs
+  console.log('Test 18: Broadcast filter RBAC fail-closed scope guard...');
+  const misconfiguredWardUser = makeUser({ scope: 'WARD', wardId: null, zoneId: null, departmentId: null });
+  const wardFilter = buildTargetFilter({ wardId: 'ward-99', zoneId: 'zone-9', departmentId: 'dept-other' }, misconfiguredWardUser);
+  assert.equal(wardFilter.id, '00000000-0000-0000-0000-000000000000');
+
+  const validWardUser = makeUser({ scope: 'WARD', wardId: 'ward-12', departmentId: 'dept-roads' });
+  const scopedFilter = buildTargetFilter({ wardId: 'ward-99', departmentId: 'dept-other' }, validWardUser);
+  assert.equal(scopedFilter.wardId, 'ward-12');
+  assert.equal(scopedFilter.departmentId, 'dept-roads');
+
+  const districtFilter = buildTargetFilter({ wardId: 'ward-99', departmentId: 'dept-water' }, makeUser({ scope: 'DISTRICT', wardId: null, zoneId: null, departmentId: null }));
+  assert.equal(districtFilter.wardId, 'ward-99');
+  assert.equal(districtFilter.departmentId, 'dept-water');
+  console.log('✓ Test 18 Passed: Broadcast target filter cannot be widened beyond actor RBAC scope.\n');
+
   console.log('====================================================');
-  console.log('CORE HARDENING SUMMARY: 17/17 TESTS PASSED CLEANLY.');
+  console.log('CORE HARDENING SUMMARY: 18/18 TESTS PASSED CLEANLY.');
   console.log('====================================================');
 }
 

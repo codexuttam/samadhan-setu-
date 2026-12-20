@@ -117,7 +117,7 @@ export default function CitizenDashboard({
 
     const escapeCsvCell = (value: string) => {
       const str = String(value ?? '');
-      const formulaSafe = /^[=+\-@]/.test(str) ? `'${str}` : str;
+      const formulaSafe = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
       return `"${formulaSafe.replace(/"/g, '""')}"`;
     };
 
