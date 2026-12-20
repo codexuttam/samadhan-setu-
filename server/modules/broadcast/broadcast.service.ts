@@ -4,6 +4,7 @@ import { logger } from '../../lib/logger';
 import { queue } from '../queue/queue';
 import { whatsapp, type TemplateMessage } from '../whatsapp/provider';
 import { audit } from '../audit/audit.service';
+import { broadcastSse } from '../../lib/sse';
 import type { AuthUser } from '../authority/rbac';
 import { Errors } from '../../lib/errors';
 
@@ -183,6 +184,16 @@ export async function createWardBroadcast(input: BroadcastTargetInput, actor: Au
       filter: { wardId: input.wardId, categoryId: input.categoryId },
     },
     ip,
+  });
+
+  broadcastSse({
+    type: 'CIVIC_BROADCAST_SENT',
+    message: `Civic Broadcast "${input.title.trim()}" queued for ${recipients.length} citizens`,
+    payload: {
+      broadcastId,
+      uniqueRecipients: recipients.length,
+      batchesScheduled: dispatchedBatches,
+    },
   });
 
   return {

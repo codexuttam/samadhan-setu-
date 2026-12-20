@@ -199,6 +199,7 @@ export async function checkSlaEscalations() {
           if (escalatedTicket) {
             broadcastSse({
               type: 'TICKET_ESCALATED',
+              message: `SLA Breach: ${escalatedTicket.publicReference} escalated to Level ${escalatedTicket.currentLevelOrder}`,
               payload: {
                 ticketId: escalatedTicket.id,
                 publicReference: escalatedTicket.publicReference,
@@ -327,6 +328,7 @@ export async function manualEscalateTicket(params: {
   if (notifIds?.length) dispatch(notifIds);
   broadcastSse({
     type: 'TICKET_ESCALATED',
+    message: `Manual escalation: ${ticket.publicReference} escalated by ${actor.name}`,
     payload: {
       ticketId: ticket.id,
       publicReference: ticket.publicReference,

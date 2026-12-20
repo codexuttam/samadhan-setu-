@@ -1,4 +1,4 @@
-import React, { useState, useEffect, Suspense, lazy } from 'react';
+import React, { useState, useEffect, useCallback, Suspense, lazy } from 'react';
 import toast from 'react-hot-toast';
 import ChartCard from '../components/ChartCard';
 import AdminGovernancePanel from '../components/admin/AdminGovernancePanel';
@@ -78,7 +78,7 @@ export default function AdminDashboard({
     slaBreached: number;
   } | null>(null);
 
-  useEffect(() => {
+  const fetchLiveMetrics = useCallback(() => {
     if (!authUser) {
       setLiveDashboardMetrics(null);
       return;
@@ -102,6 +102,10 @@ export default function AdminDashboard({
         setLiveDashboardMetrics(null);
       });
   }, [authUser]);
+
+  useEffect(() => {
+    fetchLiveMetrics();
+  }, [fetchLiveMetrics]);
 
   // Broadcast state
   const [broadcastWardId, setBroadcastWardId] = useState('');
@@ -147,11 +151,19 @@ export default function AdminDashboard({
       eventSource.onmessage = (e) => {
         try {
           const parsed = JSON.parse(e.data);
-          if (parsed.message) {
+          const displayMsg =
+            parsed.message ||
+            (parsed.type && parsed.payload?.publicReference
+              ? `${parsed.type.replace(/_/g, ' ')}: ${parsed.payload.publicReference}`
+              : '');
+          if (displayMsg) {
             setLiveEvents((prev) => [
-              { text: parsed.message, time: new Date().toLocaleTimeString() },
-              ...prev.slice(0, 3),
+              { text: displayMsg, time: new Date().toLocaleTimeString() },
+              ...prev.slice(0, 4),
             ]);
+          }
+          if (parsed.type && parsed.type !== 'CONNECTED') {
+            fetchLiveMetrics();
           }
         } catch {}
       };
@@ -162,7 +174,7 @@ export default function AdminDashboard({
     return () => {
       eventSource?.close();
     };
-  }, []);
+  }, [fetchLiveMetrics]);
 
   const [sentBroadcasts, setSentBroadcasts] = useState<Array<{
     id: string;

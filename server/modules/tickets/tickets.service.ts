@@ -142,6 +142,7 @@ export async function createTicket(input: CreateTicketInput) {
   dispatch([notifId]);
   broadcastSse({
     type: 'TICKET_CREATED',
+    message: `New ${ticket.priority} grievance ${ticket.publicReference} registered (${ticket.area})`,
     payload: {
       ticketId: ticket.id,
       publicReference: ticket.publicReference,
@@ -314,6 +315,7 @@ export async function transitionTicket(input: TransitionInput) {
   dispatch(notifIds);
   broadcastSse({
     type: 'TICKET_UPDATED',
+    message: `Grievance ${ticket.publicReference} moved to ${ticket.status.replace(/_/g, ' ')}`,
     payload: {
       ticketId: ticket.id,
       publicReference: ticket.publicReference,
