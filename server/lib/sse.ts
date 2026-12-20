@@ -30,7 +30,7 @@ export function sseHandler(req: Request, res: Response) {
   });
 }
 
-export function broadcastSse(event: { type: string; payload?: Record<string, unknown> }) {
+export function broadcastSse(event: { type: string; message?: string; payload?: Record<string, unknown> }) {
   const data = `data: ${JSON.stringify({ ...event, timestamp: new Date().toISOString() })}\n\n`;
   for (const client of sseClients) {
     try {
