@@ -17,6 +17,7 @@ import {
   Image as ImageIcon,
 } from 'lucide-react';
 import { tStatus } from '../i18n/translations';
+import { compressImageForUpload } from '../lib/imageCompressor';
 
 interface SecureTicketData {
   id: string;
@@ -439,7 +440,15 @@ export default function SecureVerificationPage({
               <input
                 type="file"
                 accept="image/*"
-                onChange={(e) => setEvidenceFile(e.target.files?.[0] || null)}
+                onChange={async (e) => {
+                  const picked = e.target.files?.[0] || null;
+                  if (!picked) {
+                    setEvidenceFile(null);
+                    return;
+                  }
+                  const { file } = await compressImageForUpload(picked);
+                  setEvidenceFile(file);
+                }}
                 className="hidden"
               />
             </label>

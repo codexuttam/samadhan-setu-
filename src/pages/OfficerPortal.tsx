@@ -3,6 +3,7 @@ import toast from 'react-hot-toast';
 import { Complaint, OFFICERS, ComplaintUpdate } from '../data/mockData';
 import { tSubcategory, tStatus, tDepartment } from '../i18n/translations';
 import { apiRequest, getCsrfToken, type AuthorityProfile } from '../lib/api';
+import { compressImageForUpload, formatBytesCompact } from '../lib/imageCompressor';
 import {
   CheckCircle2,
   Clock,
@@ -204,9 +205,11 @@ export default function OfficerPortal({
     }
   };
 
-  const handleProofFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  const handleProofFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const rawFile = e.target.files?.[0];
+    e.target.value = '';
+    if (!rawFile) return;
+    const { file, originalBytes, compressedBytes, wasCompressed } = await compressImageForUpload(rawFile);
     if (proofFile?.previewUrl?.startsWith('blob:')) {
       URL.revokeObjectURL(proofFile.previewUrl);
     }
@@ -215,7 +218,13 @@ export default function OfficerPortal({
       previewUrl: URL.createObjectURL(file),
       name: file.name,
     });
-    e.target.value = '';
+    if (wasCompressed) {
+      toast.success(
+        isHi
+          ? `⚡ फ़ोटो ऑप्टिमाइज़: ${formatBytesCompact(originalBytes)} → ${formatBytesCompact(compressedBytes)}`
+          : `⚡ Photo optimized: ${formatBytesCompact(originalBytes)} → ${formatBytesCompact(compressedBytes)}`,
+      );
+    }
   };
 
   const verifyOnSiteGps = (job: Complaint) => {

@@ -5,6 +5,7 @@ import OfficialReceiptModal from '../components/OfficialReceiptModal';
 import { CATEGORIES, DEPARTMENTS, WARDS, Complaint, getDepartmentForCategory, computeSLADeadline, getSLADurationHours } from '../data/mockData';
 import { tCategoryName, tCategoryDesc, tSubcategory, tWard, tPriority, tStatus } from '../i18n/translations';
 import { enqueueOfflineComplaint } from '../lib/offlineQueue';
+import { compressImageForUpload, formatBytesCompact } from '../lib/imageCompressor';
 import {
   ArrowLeft,
   ArrowRight,
@@ -489,29 +490,35 @@ export default function RaiseComplaintPage({
     };
   }, []);
 
-  const handleFileUploadSimulated = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileUploadSimulated = async (e: React.ChangeEvent<HTMLInputElement>) => {
     if (!e.target.files || e.target.files.length === 0) return;
     const incoming = Array.from(e.target.files);
+    e.target.value = '';
     const remainingSlots = MAX_EVIDENCE_FILES - evidenceFiles.length;
     if (remainingSlots <= 0) {
       toast.error(isHi ? `अधिकतम ${MAX_EVIDENCE_FILES} फ़ाइलें संलग्न की जा सकती हैं।` : `You can attach up to ${MAX_EVIDENCE_FILES} files.`);
-      e.target.value = '';
       return;
     }
 
     const accepted: Array<{ name: string; size: string; type: string; url: string; file?: File }> = [];
-    for (const file of incoming.slice(0, remainingSlots)) {
-      if (file.size > MAX_FILE_SIZE_BYTES) {
+    let totalSavedBytes = 0;
+
+    for (const rawFile of incoming.slice(0, remainingSlots)) {
+      if (rawFile.size > MAX_FILE_SIZE_BYTES) {
         toast.error(
           isHi
-            ? `"${file.name}" 10MB से बड़ा है और छोड़ा गया।`
-            : `"${file.name}" exceeds 10MB limit and was skipped.`,
+            ? `"${rawFile.name}" 10MB से बड़ा है और छोड़ा गया।`
+            : `"${rawFile.name}" exceeds 10MB limit and was skipped.`,
         );
         continue;
       }
+      const { file, originalBytes, compressedBytes, wasCompressed } = await compressImageForUpload(rawFile);
+      if (wasCompressed) {
+        totalSavedBytes += Math.max(0, originalBytes - compressedBytes);
+      }
       accepted.push({
         name: file.name,
-        size: (file.size / (1024 * 1024)).toFixed(2) + ' MB',
+        size: formatBytesCompact(file.size),
         type: file.type || 'image/jpeg',
         url: URL.createObjectURL(file),
         file,
@@ -528,8 +535,14 @@ export default function RaiseComplaintPage({
 
     if (accepted.length > 0) {
       setEvidenceFiles((prev) => [...prev, ...accepted]);
+      if (totalSavedBytes > 50 * 1024) {
+        toast.success(
+          isHi
+            ? `⚡ तेज़ अपलोड हेतु फ़ोटो ऑप्टिमाइज़ की गई (${formatBytesCompact(totalSavedBytes)} डेटा बचाया गया)`
+            : `⚡ Photo optimized for fast upload (saved ${formatBytesCompact(totalSavedBytes)})`,
+        );
+      }
     }
-    e.target.value = '';
   };
 
   const handleSendOtp = async () => {
