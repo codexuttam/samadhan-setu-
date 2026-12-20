@@ -7,7 +7,7 @@ import { broadcastTicketNotification, createNotification, dispatch } from '../no
 import { audit } from '../audit/audit.service';
 import { queue } from '../queue/queue';
 import { resolveSlaHours } from './sla';
-import type { AuthUser } from '../authority/rbac';
+import { inScope, type AuthUser } from '../authority/rbac';
 
 const ESCALATION_JOB = 'escalation-sla-check';
 const WARNING_JOB = 'escalation-sla-warning-check';
@@ -236,6 +236,10 @@ export async function manualEscalateTicket(params: {
       include: { department: true },
     });
 
+    if (!inScope(actor, t)) {
+      throw Errors.forbidden('This complaint is outside your assigned ward, zone, or department.');
+    }
+
     if (['RESOLVED', 'CLOSED'].includes(t.status)) {
       throw Errors.badRequest('Cannot escalate a resolved or closed complaint.');
     }
@@ -248,6 +252,9 @@ export async function manualEscalateTicket(params: {
       });
       if (!targetOfficer || targetOfficer.status !== 'ACTIVE') {
         throw Errors.badRequest('Selected target officer is invalid or inactive.');
+      }
+      if (targetOfficer.departmentId && targetOfficer.departmentId !== t.departmentId) {
+        throw Errors.badRequest('Selected target officer does not belong to this complaint department.');
       }
     } else {
       const nextLevel = Math.min(t.currentLevelOrder + 1, MAX_ESCALATION_LEVEL);

@@ -5,7 +5,7 @@ import { queue } from '../queue/queue';
 import { whatsapp, type TemplateMessage } from '../whatsapp/provider';
 import { audit } from '../audit/audit.service';
 import { broadcastSse } from '../../lib/sse';
-import type { AuthUser } from '../authority/rbac';
+import { ticketScopeWhere, type AuthUser } from '../authority/rbac';
 import { Errors } from '../../lib/errors';
 
 export interface BroadcastTargetInput {
@@ -31,8 +31,10 @@ const BROADCAST_JOB = 'whatsapp-broadcast-batch';
 /**
  * Builds where filter for targeted broadcast recipients honoring officer scope.
  */
-function buildTargetFilter(target: PreviewRecipientsInput, actor: AuthUser) {
+export function buildTargetFilter(target: PreviewRecipientsInput, actor: AuthUser) {
+  const scope = ticketScopeWhere(actor);
   const where: any = {
+    ...scope,
     contact: {
       phoneEncrypted: { not: null },
     },
@@ -42,25 +44,16 @@ function buildTargetFilter(target: PreviewRecipientsInput, actor: AuthUser) {
     where.status = { notIn: ['CLOSED', 'RESOLVED'] };
   }
 
-  // Scope enforcement
-  if (actor.wardId) {
-    where.wardId = actor.wardId;
-  } else if (target.wardId) {
+  // Only allow narrowing within the actor's base RBAC scope — never widen it
+  if (!('wardId' in scope) && target.wardId) {
     where.wardId = target.wardId;
   }
-
-  if (actor.zoneId && !actor.wardId) {
-    where.zoneId = actor.zoneId;
-  } else if (target.zoneId) {
+  if (!('zoneId' in scope) && target.zoneId) {
     where.zoneId = target.zoneId;
   }
-
-  if (actor.departmentId) {
-    where.departmentId = actor.departmentId;
-  } else if (target.departmentId) {
+  if (!('departmentId' in scope) && target.departmentId) {
     where.departmentId = target.departmentId;
   }
-
   if (target.categoryId) {
     where.categoryId = target.categoryId;
   }
