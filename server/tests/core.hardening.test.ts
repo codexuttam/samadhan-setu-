@@ -7,6 +7,7 @@ import { passwordPolicy } from '../modules/authority/auth.service';
 import { isDbConnectivityError, createDbWorkerGuard } from '../lib/dbGuard';
 import { haversineMeters, evaluateGeofence } from '../lib/geo';
 import { errorHandler } from '../lib/errors';
+import { sseHandler, broadcastSse, closeSseClients } from '../lib/sse';
 import { redactString } from '../lib/logger';
 import { attachRequestId, apiNotFoundHandler } from '../lib/requestId';
 import { supportInquirySchema, DEFAULT_PUBLIC_SLA_RULES } from '../routes/public.routes';
@@ -365,8 +366,122 @@ async function runTests() {
   }
   console.log('✓ Test 15 Passed: Broadcast preview schema validates UUIDs and coerces includeResolved.\n');
 
+  // 16. errorHandler maps Prisma P2002/P2025, Multer count/field errors, and malformed JSON with requestId
+  console.log('Test 16: errorHandler Prisma/Multer/JSON mappings & requestId tracing...');
+  let errStatus = 0;
+  let errBody: any = null;
+  const errRes = {
+    status(code: number) {
+      errStatus = code;
+      return this;
+    },
+    json(payload: unknown) {
+      errBody = payload;
+      return this;
+    },
+  } as any;
+  const errReq = { path: '/api/public/complaints', requestId: 'req-trace-16' } as any;
+
+  errorHandler({ code: 'P2002', message: 'Unique constraint failed' }, errReq, errRes, () => {});
+  assert.equal(errStatus, 409);
+  assert.equal(errBody?.error?.code, 'CONFLICT');
+  assert.equal(errBody?.error?.requestId, 'req-trace-16');
+
+  errorHandler({ code: 'P2025', message: 'Record to update not found' }, errReq, errRes, () => {});
+  assert.equal(errStatus, 409);
+  assert.equal(errBody?.error?.code, 'CONFLICT');
+  assert.equal(errBody?.error?.requestId, 'req-trace-16');
+
+  errorHandler({ code: 'LIMIT_FILE_COUNT' }, errReq, errRes, () => {});
+  assert.equal(errStatus, 400);
+  assert.equal(errBody?.error?.code, 'TOO_MANY_FILES');
+  assert.equal(errBody?.error?.requestId, 'req-trace-16');
+
+  errorHandler({ code: 'LIMIT_UNEXPECTED_FILE' }, errReq, errRes, () => {});
+  assert.equal(errStatus, 400);
+  assert.equal(errBody?.error?.code, 'TOO_MANY_FILES');
+
+  errorHandler({ type: 'entity.parse.failed', message: 'Unexpected token' }, errReq, errRes, () => {});
+  assert.equal(errStatus, 400);
+  assert.equal(errBody?.error?.code, 'INVALID_JSON');
+  assert.equal(errBody?.error?.requestId, 'req-trace-16');
+  console.log('✓ Test 16 Passed: Prisma P2002/P2025, Multer limits, and malformed JSON return structured errors with requestId.\n');
+
+  // 17. Unified SSE message broadcasting & client lifecycle cleanup
+  console.log('Test 17: Unified SSE broadcast message contract & client cleanup...');
+  const makeMockSseClient = () => {
+    const headers: Record<string, string> = {};
+    const frames: string[] = [];
+    const closeHandlers: Array<() => void> = [];
+    let ended = false;
+    const req = {
+      on(event: string, fn: () => void) {
+        if (event === 'close') closeHandlers.push(fn);
+      },
+    } as any;
+    const res = {
+      setHeader(k: string, v: string) {
+        headers[k] = v;
+      },
+      flushHeaders() {},
+      write(chunk: string) {
+        frames.push(chunk);
+        return true;
+      },
+      end() {
+        ended = true;
+      },
+    } as any;
+    return {
+      req,
+      res,
+      headers,
+      frames,
+      triggerClose: () => closeHandlers.forEach((fn) => fn()),
+      isEnded: () => ended,
+    };
+  };
+
+  const clientA = makeMockSseClient();
+  const clientB = makeMockSseClient();
+  sseHandler(clientA.req, clientA.res);
+  sseHandler(clientB.req, clientB.res);
+
+  assert.equal(clientA.headers['Content-Type'], 'text/event-stream');
+  assert.equal(clientA.frames.length, 1);
+  const initialFrame = JSON.parse(clientA.frames[0].replace(/^data:\s*/, '').trim());
+  assert.equal(initialFrame.type, 'CONNECTED');
+  assert.ok(typeof initialFrame.message === 'string' && initialFrame.message.length > 0);
+
+  broadcastSse({
+    type: 'TICKET_CREATED',
+    message: 'New complaint SS-2026-000101 lodged',
+    payload: { ticketId: 't-101', priority: 'CRITICAL' },
+  });
+  assert.equal(clientA.frames.length, 2);
+  assert.equal(clientB.frames.length, 2);
+  const createdFrame = JSON.parse(clientA.frames[1].replace(/^data:\s*/, '').trim());
+  assert.equal(createdFrame.type, 'TICKET_CREATED');
+  assert.equal(createdFrame.message, 'New complaint SS-2026-000101 lodged');
+  assert.equal(createdFrame.payload?.ticketId, 't-101');
+  assert.ok(typeof createdFrame.timestamp === 'string');
+
+  // Disconnect clientA and verify only clientB receives subsequent broadcasts
+  clientA.triggerClose();
+  broadcastSse({
+    type: 'COMMUNITY_UPVOTE',
+    message: 'Citizen upvote on SS-2026-000101 (4 affected)',
+    payload: { ticketId: 't-101', upvotes: 4 },
+  });
+  assert.equal(clientA.frames.length, 2);
+  assert.equal(clientB.frames.length, 3);
+
+  closeSseClients();
+  assert.equal(clientB.isEnded(), true);
+  console.log('✓ Test 17 Passed: SSE streams deliver unified message frames and clean up disconnected clients.\n');
+
   console.log('====================================================');
-  console.log('CORE HARDENING SUMMARY: 15/15 TESTS PASSED CLEANLY.');
+  console.log('CORE HARDENING SUMMARY: 17/17 TESTS PASSED CLEANLY.');
   console.log('====================================================');
 }
 
