@@ -14,6 +14,7 @@ export default function Footer({ setPage, language = 'en' }: FooterProps) {
     { id: 'home', label: isHi ? 'मुख्य पृष्ठ' : 'Home' },
     { id: 'raise', label: isHi ? 'शिकायत दर्ज करें' : 'Raise a Complaint' },
     { id: 'track', label: isHi ? 'ट्रैक शिकायत' : 'Track Complaint' },
+    { id: 'transparency', label: isHi ? 'सार्वजनिक पारदर्शिता स्कोरकार्ड' : 'Public Transparency Scorecard' },
     { id: 'how-it-works', label: isHi ? 'यह कैसे काम करता है' : 'How It Works' },
     { id: 'help', label: isHi ? 'सहायता एवं समर्थन' : 'Help & Support' },
   ];

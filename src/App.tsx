@@ -20,6 +20,7 @@ const HowItWorksPage = lazy(() => import('./pages/HowItWorksPage'));
 const HelpPage = lazy(() => import('./pages/HelpPage'));
 const AuthorityAuthPage = lazy(() => import('./pages/AuthorityAuthPage'));
 const SecureVerificationPage = lazy(() => import('./pages/SecureVerificationPage'));
+const PublicTransparencyPage = lazy(() => import('./pages/PublicTransparencyPage'));
 
 // Data Layer
 import {
@@ -43,6 +44,7 @@ const PAGE_TITLES: Record<string, { en: string; hi: string }> = {
   track: { en: 'Track Complaint — Samadhan Setu', hi: 'शिकायत ट्रैक करें — समाधान सेतु' },
   'how-it-works': { en: 'How It Works — Samadhan Setu', hi: 'यह कैसे काम करता है — समाधान सेतु' },
   help: { en: 'Help & Emergency Helplines — Samadhan Setu', hi: 'सहायता व आपातकालीन नंबर — समाधान सेतु' },
+  transparency: { en: 'Public Transparency & Scorecard — Samadhan Setu', hi: 'सार्वजनिक पारदर्शिता स्कोरकार्ड — समाधान सेतु' },
   dashboard: { en: 'My Grievances — Samadhan Setu', hi: 'मेरी शिकायतें — समाधान सेतु' },
   'officer-portal': { en: 'Field Officer Portal — Samadhan Setu', hi: 'क्षेत्रीय अधिकारी पोर्टल — समाधान सेतु' },
   'dept-portal': { en: 'Department Dashboard — Samadhan Setu', hi: 'विभाग डैशबोर्ड — समाधान सेतु' },
@@ -55,6 +57,7 @@ const PAGE_PATHS: Record<string, string> = {
   raise: '/raise',
   track: '/track',
   'how-it-works': '/how-it-works',
+  transparency: '/transparency',
   help: '/help',
   dashboard: '/dashboard',
   'officer-portal': '/officer',
@@ -68,6 +71,7 @@ function pathToPage(pathname: string): string {
   if (pathname.startsWith('/raise')) return 'raise';
   if (pathname.startsWith('/track')) return 'track';
   if (pathname.startsWith('/how-it-works')) return 'how-it-works';
+  if (pathname.startsWith('/transparency')) return 'transparency';
   if (pathname.startsWith('/help')) return 'help';
   if (pathname.startsWith('/dashboard')) return 'dashboard';
   if (pathname.startsWith('/officer')) return 'officer-portal';
@@ -725,6 +729,10 @@ export default function App() {
               }
             />
             <Route path="/how-it-works" element={<HowItWorksPage language={language} setPage={navigateTo} />} />
+            <Route
+              path="/transparency"
+              element={<PublicTransparencyPage complaints={complaints} language={language} setPage={navigateTo} />}
+            />
             <Route path="/help" element={<HelpPage language={language} />} />
             <Route
               path="/dashboard"

@@ -56,6 +56,7 @@ export default function Navbar({
     { id: 'home', label: { en: 'Home', hi: 'मुख्य पृष्ठ' } },
     { id: 'raise', label: { en: 'Raise a Complaint', hi: 'शिकायत दर्ज करें' } },
     { id: 'track', label: { en: 'Track Complaint', hi: 'ट्रैक शिकायत' } },
+    { id: 'transparency', label: { en: 'Transparency', hi: 'पारदर्शिता' } },
     { id: 'how-it-works', label: { en: 'How It Works', hi: 'यह कैसे काम करता है' } },
     { id: 'help', label: { en: 'Help', hi: 'सहायता' } },
   ];
