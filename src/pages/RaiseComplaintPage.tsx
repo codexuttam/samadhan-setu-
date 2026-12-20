@@ -644,6 +644,7 @@ export default function RaiseComplaintPage({
     const fieldsPayload: Record<string, string> = {
       categoryId: categoryId || 'roads_potholes',
       ...(subcategory ? { subcategory } : {}),
+      priority: priority.toUpperCase(),
       title: title || 'Civic infrastructure repair required',
       description: description || 'Citizen reported civic infrastructure issue.',
       address: address || 'Main Road Intersection',

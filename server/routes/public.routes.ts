@@ -237,6 +237,10 @@ publicRouter.post(
       z.object({
         categoryId: z.string(),
         subcategory: z.preprocess((v) => (v === '' ? undefined : v), z.string().optional()) as z.ZodType<string | undefined>,
+        priority: z.preprocess(
+          (v) => (typeof v === 'string' && v.trim() !== '' ? v.trim().toUpperCase() : undefined),
+          z.enum(['LOW', 'MEDIUM', 'HIGH', 'CRITICAL']).optional(),
+        ) as z.ZodType<'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL' | undefined>,
         title: z.string().min(5).max(120),
         description: z.string().min(10).max(2000),
         address: z.string().min(5).max(250),

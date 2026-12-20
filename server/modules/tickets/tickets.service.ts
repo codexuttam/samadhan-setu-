@@ -15,6 +15,7 @@ import { evaluateGeofence } from '../../lib/geo';
 export interface CreateTicketInput {
   categoryId: string;
   subcategory?: string;
+  priority?: TicketPriority;
   title: string;
   description: string;
   address: string;
@@ -69,7 +70,8 @@ export async function createTicket(input: CreateTicketInput) {
     const res = await withTx(async (tx) => {
       await consumeCreateVerification(tx, input.otpVerificationToken, e164);
       const publicRef = await nextPublicReference(tx);
-      const slaDeadline = await calcSla(tx, category.departmentId, category.defaultPriority, 1);
+      const effectivePriority: TicketPriority = input.priority ?? category.defaultPriority;
+      const slaDeadline = await calcSla(tx, category.departmentId, effectivePriority, 1);
 
       const t = await tx.ticket.create({
         data: {
@@ -87,7 +89,7 @@ export async function createTicket(input: CreateTicketInput) {
           wardId: ward?.id ?? null,
           zoneId: ward?.zoneId ?? null,
           departmentId: category.departmentId,
-          priority: category.defaultPriority,
+          priority: effectivePriority,
           status: 'SUBMITTED',
           slaDeadline,
           currentLevelOrder: 1,
