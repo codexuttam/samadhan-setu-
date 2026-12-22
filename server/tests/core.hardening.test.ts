@@ -7,7 +7,7 @@ import { passwordPolicy } from '../modules/authority/auth.service';
 import { isDbConnectivityError, createDbWorkerGuard } from '../lib/dbGuard';
 import { haversineMeters, evaluateGeofence } from '../lib/geo';
 import { errorHandler } from '../lib/errors';
-import { sseHandler, broadcastSse, closeSseClients } from '../lib/sse';
+import { sseHandler, broadcastSse, closeSseClients, resetSseReplayBuffer } from '../lib/sse';
 import { redactString } from '../lib/logger';
 import { attachRequestId, apiNotFoundHandler } from '../lib/requestId';
 import { supportInquirySchema, DEFAULT_PUBLIC_SLA_RULES } from '../routes/public.routes';
@@ -443,6 +443,7 @@ async function runTests() {
     };
   };
 
+  resetSseReplayBuffer();
   const clientA = makeMockSseClient();
   const clientB = makeMockSseClient();
   sseHandler(clientA.req, clientA.res);
@@ -450,7 +451,11 @@ async function runTests() {
 
   assert.equal(clientA.headers['Content-Type'], 'text/event-stream');
   assert.equal(clientA.frames.length, 1);
-  const initialFrame = JSON.parse(clientA.frames[0].replace(/^data:\s*/, '').trim());
+  const parseSseFrame = (frame: string) => {
+    const dataLine = frame.split('\n').find((line) => line.startsWith('data:'));
+    return JSON.parse((dataLine ?? '').replace(/^data:\s*/, '').trim());
+  };
+  const initialFrame = parseSseFrame(clientA.frames[0]);
   assert.equal(initialFrame.type, 'CONNECTED');
   assert.ok(typeof initialFrame.message === 'string' && initialFrame.message.length > 0);
 
@@ -461,7 +466,10 @@ async function runTests() {
   });
   assert.equal(clientA.frames.length, 2);
   assert.equal(clientB.frames.length, 2);
-  const createdFrame = JSON.parse(clientA.frames[1].replace(/^data:\s*/, '').trim());
+  const createdIdMatch = clientA.frames[1].match(/^id:\s*(\d+)/m);
+  assert.ok(createdIdMatch, 'Expected SSE frame id header');
+  const createdId = createdIdMatch[1];
+  const createdFrame = parseSseFrame(clientA.frames[1]);
   assert.equal(createdFrame.type, 'TICKET_CREATED');
   assert.equal(createdFrame.message, 'New complaint SS-2026-000101 lodged');
   assert.equal(createdFrame.payload?.ticketId, 't-101');
@@ -477,9 +485,18 @@ async function runTests() {
   assert.equal(clientA.frames.length, 2);
   assert.equal(clientB.frames.length, 3);
 
+  // Reconnect with Last-Event-ID and verify missed event is replayed
+  const clientC = makeMockSseClient();
+  clientC.req.headers = { 'last-event-id': createdId };
+  sseHandler(clientC.req, clientC.res);
+  assert.equal(clientC.frames.length, 2);
+  const replayed = parseSseFrame(clientC.frames[1]);
+  assert.equal(replayed.type, 'COMMUNITY_UPVOTE');
+
   closeSseClients();
   assert.equal(clientB.isEnded(), true);
-  console.log('✓ Test 17 Passed: SSE streams deliver unified message frames and clean up disconnected clients.\n');
+  assert.equal(clientC.isEnded(), true);
+  console.log('✓ Test 17 Passed: SSE streams deliver unified message frames, replay missed events, and clean up disconnected clients.\n');
 
   // 18. Broadcast target filter never widens scope on misconfigured accounts with null IDs
   console.log('Test 18: Broadcast filter RBAC fail-closed scope guard...');

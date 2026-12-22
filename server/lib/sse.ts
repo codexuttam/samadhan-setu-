@@ -1,6 +1,9 @@
 import type { Request, Response } from 'express';
 
 const sseClients = new Set<Response>();
+const MAX_REPLAY_EVENTS = 50;
+let nextEventId = 1;
+const replayBuffer: Array<{ id: number; frame: string }> = [];
 
 // 25s heartbeat keeps idle connections alive across reverse proxies
 const heartbeat = setInterval(() => {
@@ -23,6 +26,22 @@ export function sseHandler(req: Request, res: Response) {
   res.write(
     `data: ${JSON.stringify({ type: 'CONNECTED', message: 'Live Civic Event Stream Active', timestamp: new Date().toISOString() })}\n\n`,
   );
+
+  // Replay missed events if client reconnected with Last-Event-ID header
+  const rawLastId = req.headers?.['last-event-id'];
+  const lastId = typeof rawLastId === 'string' ? Number.parseInt(rawLastId, 10) : NaN;
+  if (Number.isFinite(lastId) && lastId > 0) {
+    for (const item of replayBuffer) {
+      if (item.id > lastId) {
+        try {
+          res.write(item.frame);
+        } catch {
+          return;
+        }
+      }
+    }
+  }
+
   sseClients.add(res);
 
   req.on('close', () => {
@@ -31,14 +50,23 @@ export function sseHandler(req: Request, res: Response) {
 }
 
 export function broadcastSse(event: { type: string; message?: string; payload?: Record<string, unknown> }) {
-  const data = `data: ${JSON.stringify({ ...event, timestamp: new Date().toISOString() })}\n\n`;
+  const id = nextEventId++;
+  const frame = `id: ${id}\ndata: ${JSON.stringify({ ...event, timestamp: new Date().toISOString() })}\n\n`;
+  replayBuffer.push({ id, frame });
+  if (replayBuffer.length > MAX_REPLAY_EVENTS) {
+    replayBuffer.shift();
+  }
   for (const client of sseClients) {
     try {
-      client.write(data);
+      client.write(frame);
     } catch {
       sseClients.delete(client);
     }
   }
+}
+
+export function resetSseReplayBuffer() {
+  replayBuffer.length = 0;
 }
 
 export function closeSseClients() {
