@@ -8,6 +8,7 @@ import { createTicket, type CreateTicketInput } from '../modules/tickets/tickets
 import { validateFiles, presentAttachments } from '../modules/files/files.service';
 import { resolveAccessToken } from '../modules/tracking/accessTokens';
 import { prisma } from '../lib/prisma';
+import { audit } from '../modules/audit/audit.service';
 import { logger } from '../lib/logger';
 import { broadcastSse } from '../lib/sse';
 import { haversineMeters } from '../lib/geo';
@@ -565,26 +566,20 @@ publicRouter.post(
       messageLength: body.message.length,
     });
 
-    try {
-      await prisma.auditLog.create({
-        data: {
-          actorType: 'CITIZEN',
-          action: 'SUPPORT_INQUIRY_SUBMITTED',
-          entity: 'SupportInquiry',
-          entityId: referenceId,
-          metadata: {
-            referenceId,
-            complaintRef: body.complaintRef || null,
-            nameLength: body.name.length,
-            emailDomain: body.email.split('@')[1] || '',
-            receivedAt,
-          },
-          ipAddress: req.ip ?? null,
-        },
-      });
-    } catch (err) {
-      logger.warn('Support inquiry DB audit fallback', { referenceId, err: (err as Error).message });
-    }
+    await audit({
+      actor: { type: 'CITIZEN' },
+      action: 'SUPPORT_INQUIRY_SUBMITTED',
+      entity: 'SupportInquiry',
+      entityId: referenceId,
+      metadata: {
+        referenceId,
+        complaintRef: body.complaintRef || null,
+        nameLength: body.name.length,
+        emailDomain: body.email.split('@')[1] || '',
+        receivedAt,
+      },
+      ip: req.ip,
+    });
 
     res.status(201).json({
       success: true,
@@ -618,16 +613,14 @@ publicRouter.post(
       if (ticket) {
         foundInDb = true;
         resolvedRef = ticket.publicReference;
-        await prisma.auditLog.create({
-          data: {
-            actorType: 'CITIZEN',
-            action: 'COMMUNITY_UPVOTE',
-            entity: 'Ticket',
-            entityId: ticket.id,
-            ticketId: ticket.id,
-            metadata: { publicReference: ticket.publicReference, source: 'nearby_dedupe' },
-            ipAddress: req.ip ?? null,
-          },
+        await audit({
+          actor: { type: 'CITIZEN' },
+          action: 'COMMUNITY_UPVOTE',
+          entity: 'Ticket',
+          entityId: ticket.id,
+          ticketId: ticket.id,
+          metadata: { publicReference: ticket.publicReference, source: 'nearby_dedupe' },
+          ip: req.ip,
         });
         totalUpvotes = await prisma.auditLog.count({
           where: { ticketId: ticket.id, action: 'COMMUNITY_UPVOTE' },

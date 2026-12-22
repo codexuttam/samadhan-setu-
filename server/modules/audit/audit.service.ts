@@ -28,6 +28,8 @@ export type AuditAction =
   | 'SLA_WARNING_TRIGGERED'
   | 'MANUAL_ESCALATION'
   | 'CIVIC_BROADCAST_SENT'
+  | 'SUPPORT_INQUIRY_SUBMITTED'
+  | 'COMMUNITY_UPVOTE'
   | 'CONTACT_PURGED';
 
 export interface AuditActor {
