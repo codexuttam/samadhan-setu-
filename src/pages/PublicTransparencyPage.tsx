@@ -1,5 +1,6 @@
 import React, { useState, useEffect, Suspense, lazy } from 'react';
 import toast from 'react-hot-toast';
+import { downloadCsv } from '../lib/csv';
 import {
   ShieldCheck,
   TrendingUp,
@@ -126,11 +127,6 @@ export default function PublicTransparencyPage({
   }).sort((a, b) => b.slaPct - a.slaPct || b.resolved - a.resolved);
 
   const handleExportOpenDataCsv = () => {
-    const esc = (v: string | number) => {
-      const s = String(v ?? '');
-      const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
-      return `"${safe.replace(/"/g, '""')}"`;
-    };
     const headers = isHi
       ? ['रैंक', 'विभाग', 'विभाग प्रमुख', 'कुल शिकायतें', 'समाधान पूर्ण', 'सक्रिय लंबित', 'समाधान दर %', 'SLA अनुपालन %']
       : ['Rank', 'Department', 'Department Head', 'Total Grievances', 'Resolved', 'Active Backlog', 'Resolution Rate %', 'SLA Compliance %'];
@@ -144,16 +140,7 @@ export default function PublicTransparencyPage({
       `${d.resPct}%`,
       `${d.slaPct}%`,
     ]);
-    const csv = '\uFEFF' + [headers, ...rows].map((r) => r.map(esc).join(',')).join('\r\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `samadhan-setu-public-transparency-${new Date().toISOString().slice(0, 10)}.csv`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    downloadCsv(`samadhan-setu-public-transparency-${new Date().toISOString().slice(0, 10)}.csv`, headers, rows);
     toast.success(isHi ? '✓ सार्वजनिक ओपन डेटा CSV डाउनलोड हो गया!' : '✓ Public Open Data CSV downloaded!');
   };
 

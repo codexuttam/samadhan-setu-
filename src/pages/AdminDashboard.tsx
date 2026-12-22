@@ -3,6 +3,7 @@ import toast from 'react-hot-toast';
 import ChartCard from '../components/ChartCard';
 import AdminGovernancePanel from '../components/admin/AdminGovernancePanel';
 import { apiRequest, type AuthorityProfile } from '../lib/api';
+import { downloadCsv } from '../lib/csv';
 
 const InteractiveMap = lazy(() => import('../components/InteractiveMap'));
 import {
@@ -332,11 +333,6 @@ export default function AdminDashboard({
       toast(isHi ? 'निर्यात के लिए कोई शिकायत नहीं मिली।' : 'No matching complaints to export.');
       return;
     }
-    const escapeCell = (v: string | number) => {
-      const str = String(v ?? '');
-      const safe = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
-      return `"${safe.replace(/"/g, '""')}"`;
-    };
     const headers = isHi
       ? ['टिकट आईडी', 'शीर्षक', 'नागरिक', 'वार्ड', 'विभाग', 'प्राथमिकता', 'स्थिति', 'दर्ज तिथि', 'SLA समय-सीमा']
       : ['Ticket ID', 'Title', 'Citizen', 'Ward', 'Department', 'Priority', 'Status', 'Created At', 'SLA Deadline'];
@@ -351,16 +347,7 @@ export default function AdminDashboard({
       new Date(c.createdAt).toLocaleString(isHi ? 'hi-IN' : 'en-IN'),
       new Date(c.slaDeadline).toLocaleString(isHi ? 'hi-IN' : 'en-IN'),
     ]);
-    const csv = '\uFEFF' + [headers, ...rows].map((r) => r.map(escapeCell).join(',')).join('\r\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `samadhan_setu_complaints_${new Date().toISOString().slice(0, 10)}.csv`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    downloadCsv(`samadhan_setu_complaints_${new Date().toISOString().slice(0, 10)}.csv`, headers, rows);
     toast.success(
       isHi
         ? `📊 ${filteredComplaints.length} शिकायतें CSV में निर्यात की गईं!`
@@ -1795,11 +1782,6 @@ export default function AdminDashboard({
           .map((row, index) => ({ ...row, rank: index + 1 }));
 
         const handleExportScorecard = () => {
-          const escapeCell = (v: string | number) => {
-            const str = String(v ?? '');
-            const safe = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
-            return `"${safe.replace(/"/g, '""')}"`;
-          };
           const headers = isHi
             ? ['रैंक', 'विभाग', 'कुल शिकायतें', 'समाधान पूर्ण', 'औसत समाधान गति', 'SLA अनुपालन', 'CSAT अनुमान', 'ग्रेड']
             : ['Rank', 'Department', 'Total Tickets', 'Resolved', 'Avg Resolution Velocity', 'SLA Compliance', 'CSAT Est.', 'Grade'];
@@ -1813,16 +1795,7 @@ export default function AdminDashboard({
             d.csat,
             d.grade,
           ]);
-          const csvData = '\uFEFF' + [headers, ...rows].map((r) => r.map(escapeCell).join(',')).join('\r\n');
-          const blob = new Blob([csvData], { type: 'text/csv;charset=utf-8;' });
-          const url = URL.createObjectURL(blob);
-          const a = document.createElement('a');
-          a.href = url;
-          a.download = `samadhan_setu_scorecard_${new Date().toISOString().slice(0, 10)}.csv`;
-          document.body.appendChild(a);
-          a.click();
-          document.body.removeChild(a);
-          URL.revokeObjectURL(url);
+          downloadCsv(`samadhan_setu_scorecard_${new Date().toISOString().slice(0, 10)}.csv`, headers, rows);
           toast.success(isHi ? '📊 नगर निगम ऑडिट स्कोरकार्ड CSV के रूप में निर्यात किया गया!' : '📊 Municipal Audit Scorecard exported as CSV!');
         };
 

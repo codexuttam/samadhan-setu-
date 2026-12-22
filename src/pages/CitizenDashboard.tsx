@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import toast from 'react-hot-toast';
+import { downloadCsv } from '../lib/csv';
 import { Complaint } from '../data/mockData';
 import OfficialReceiptModal from '../components/OfficialReceiptModal';
 import { tSubcategory, tStatus, tPriority } from '../i18n/translations';
@@ -115,12 +116,6 @@ export default function CitizenDashboard({
       return;
     }
 
-    const escapeCsvCell = (value: string) => {
-      const str = String(value ?? '');
-      const formulaSafe = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
-      return `"${formulaSafe.replace(/"/g, '""')}"`;
-    };
-
     const headers = isHi
       ? ['शिकायत आईडी', 'शीर्षक', 'श्रेणी', 'पता', 'प्राथमिकता', 'स्थिति', 'दर्ज तिथि', 'SLA समय-सीमा']
       : ['Complaint ID', 'Title', 'Subcategory', 'Address', 'Priority', 'Status', 'Created At', 'SLA Deadline'];
@@ -136,16 +131,7 @@ export default function CitizenDashboard({
       new Date(c.slaDeadline).toLocaleString(isHi ? 'hi-IN' : 'en-IN'),
     ]);
 
-    const csv = '\uFEFF' + [headers, ...rows].map((r) => r.map(escapeCsvCell).join(',')).join('\r\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'samadhan-setu-my-complaints.csv';
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    downloadCsv('samadhan-setu-my-complaints.csv', headers, rows);
     toast.success(isHi ? '✓ CSV फ़ाइल डाउनलोड हो गई!' : '✓ Exported complaints CSV!');
   };
 

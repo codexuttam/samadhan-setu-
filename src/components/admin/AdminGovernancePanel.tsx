@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import toast from 'react-hot-toast';
+import { downloadCsv } from '../../lib/csv';
 import {
   Users,
   Sliders,
@@ -186,11 +187,6 @@ export default function AdminGovernancePanel({
       toast(isHi ? 'निर्यात के लिए कोई ऑडिट लॉग उपलब्ध नहीं है।' : 'No audit logs to export.');
       return;
     }
-    const esc = (v: unknown) => {
-      const s = String(v ?? '');
-      const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
-      return `"${safe.replace(/"/g, '""')}"`;
-    };
     const headers = ['Timestamp', 'Actor Type', 'Actor Role', 'Action', 'Entity', 'Ticket / Entity ID', 'Metadata'];
     const rows = auditLogs.map((l) => [
       new Date(l.createdAt).toISOString(),
@@ -201,16 +197,7 @@ export default function AdminGovernancePanel({
       l.ticketId || l.entityId || '',
       l.metadata ? JSON.stringify(l.metadata) : '',
     ]);
-    const csv = '\uFEFF' + [headers, ...rows].map((r) => r.map(esc).join(',')).join('\r\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `samadhan_setu_audit_logs_${new Date().toISOString().slice(0, 10)}.csv`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    downloadCsv(`samadhan_setu_audit_logs_${new Date().toISOString().slice(0, 10)}.csv`, headers, rows);
     toast.success(isHi ? '✓ ऑडिट लॉग्स CSV डाउनलोड हो गए!' : '✓ Audit logs exported as CSV!');
   };
 
