@@ -4,7 +4,7 @@ import { prisma, withTx } from '../../lib/prisma';
 import { logger, maskPhone } from '../../lib/logger';
 import { broadcastSse } from '../../lib/sse';
 import { config } from '../../config';
-import { phoneHash, safeEqual } from '../../lib/crypto';
+import { encrypt, phoneHash, safeEqual } from '../../lib/crypto';
 import { whatsapp } from './provider';
 import { createNotification } from '../notifications/notifications.service';
 
@@ -365,7 +365,7 @@ export async function handleInboundInteractiveAction(msg: MetaWebhookMessage) {
 
     if (category) {
       await withTx(async (tx) => {
-        await tx.ticket.create({
+        const created = await tx.ticket.create({
           data: {
             publicReference: newRef,
             title: grievanceText.slice(0, 100),
@@ -382,6 +382,25 @@ export async function handleInboundInteractiveAction(msg: MetaWebhookMessage) {
             longitude: lng,
             source: 'WHATSAPP',
             slaDeadline: new Date(Date.now() + 48 * 3600000),
+          },
+        });
+
+        await tx.ticketContact.create({
+          data: {
+            ticketId: created.id,
+            phoneEncrypted: encrypt(targetPhone),
+            phoneHash: senderPhoneHash,
+            phoneLast4: targetPhone.replace(/\D/g, '').slice(-4),
+          },
+        });
+
+        await tx.ticketStatusHistory.create({
+          data: {
+            ticketId: created.id,
+            fromStatus: null,
+            toStatus: 'SUBMITTED',
+            actorType: 'CITIZEN',
+            publicNote: 'Complaint registered via WhatsApp inbound message.',
           },
         });
       });
@@ -406,6 +425,7 @@ export async function handleInboundInteractiveAction(msg: MetaWebhookMessage) {
 
   broadcastSse({
     type: 'WHATSAPP_INBOUND_TICKET',
+    message: `WhatsApp grievance ${newRef} registered`,
     payload: {
       publicReference: newRef,
       hasLocation,
