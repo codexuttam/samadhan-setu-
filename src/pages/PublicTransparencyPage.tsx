@@ -14,6 +14,7 @@ import {
   Building2,
 } from 'lucide-react';
 import ChartCard from '../components/ChartCard';
+import SpeakButton from '../components/SpeakButton';
 import { CATEGORIES, DEPARTMENTS, WARDS, type Complaint } from '../data/mockData';
 import { tCategoryName, tDepartment, tWard } from '../i18n/translations';
 
@@ -171,7 +172,18 @@ export default function PublicTransparencyPage({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0 print:hidden">
+          <SpeakButton
+            language={language}
+            labelEn="Listen Summary"
+            labelHi="सारांश सुनें"
+            className="!bg-white/10 !text-white !border-white/20 hover:!bg-white/20"
+            text={
+              isHi
+                ? `समाधान सेतु सार्वजनिक पारदर्शिता रिपोर्ट। कुल ${totalCount} शिकायतें दर्ज हुईं, जिनमें से ${resolvedCount} यानी ${resolutionRate} प्रतिशत हल हो चुकी हैं। ${inProgressCount} शिकायतों पर काम चल रहा है और ${escalatedCount} शिकायतें उच्च स्तर पर भेजी गई हैं।`
+                : `Samadhan Setu Public Transparency Report. Out of ${totalCount} total logged grievances, ${resolvedCount} have been resolved, a resolution rate of ${resolutionRate} percent. ${inProgressCount} are currently in progress and ${escalatedCount} are escalated.`
+            }
+          />
           <button
             type="button"
             onClick={handleExportOpenDataCsv}
