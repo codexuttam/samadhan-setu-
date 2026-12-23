@@ -9,6 +9,7 @@ import {
   AlertOctagon,
   MapPin,
   Download,
+  Printer,
   ArrowRight,
   Award,
   Building2,
@@ -187,10 +188,18 @@ export default function PublicTransparencyPage({
           <button
             type="button"
             onClick={handleExportOpenDataCsv}
-            className="inline-flex items-center gap-1.5 bg-white/10 hover:bg-white/20 text-white border border-white/15 px-4 py-2.5 rounded-xl font-bold uppercase tracking-wider text-[11px] transition-colors"
+            className="inline-flex items-center gap-1.5 bg-white/10 hover:bg-white/20 text-white border border-white/15 px-4 py-2.5 rounded-xl font-bold uppercase tracking-wider text-[11px] transition-colors cursor-pointer"
           >
             <Download className="w-4 h-4 text-[#FF8A50]" />
             <span>{isHi ? 'ओपन डेटा CSV' : 'Open Data CSV'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="inline-flex items-center gap-1.5 bg-white/10 hover:bg-white/20 text-white border border-white/15 px-4 py-2.5 rounded-xl font-bold uppercase tracking-wider text-[11px] transition-colors cursor-pointer"
+          >
+            <Printer className="w-4 h-4 text-[#FF8A50]" />
+            <span>{isHi ? 'प्रिंट / PDF' : 'Print / PDF'}</span>
           </button>
           <button
             type="button"
